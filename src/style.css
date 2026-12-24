@@ -1,0 +1,38 @@
+body {
+  margin: 0;
+  background: #faf9f4;
+  color: #153c38;
+  font: 16px "Segoe UI", sans-serif;
+}
+#root {
+  display: grid;
+  min-height: 100vh;
+  grid-template-rows: 1fr 52px;
+}
+main { place-self: center; text-align: center; }
+h1 {
+  font: 500 48px Georgia, serif;
+  letter-spacing: -2px;
+  margin: 12px 0;
+}
+p { color: #536864; margin: 0; }
+footer {
+  display: flex;
+  justify-content: end;
+  align-items: center;
+  gap: 12px;
+  padding: 0 22px;
+  border-top: 1px solid #dee4dc;
+  color: #47625c;
+  font-size: 14px;
+}
+button {
+  background: #17695e;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 7px 16px;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover { background: #124d45; }

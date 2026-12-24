@@ -17,7 +17,7 @@ For a given change ID, walk the stages in order. A missing output means that sta
 
 ## Current work
 
-[M1 desktop shell design approved](02_design/output/m1-desktop-shell/design.md). Continue with [implementation](03_implementation/CONTEXT.md) for `m1-desktop-shell`.
+[M1 desktop shell passed](04_validation/output/m1-desktop-shell/validation.md). Start [requirements](01_requirements/CONTEXT.md) for `m1-vault-access` using the [vault requirements](../PROJECT.md#61-vault-and-editing).
 
 ## Evaluate the experiment
 
