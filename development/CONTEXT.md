@@ -17,7 +17,9 @@ For a given change ID, walk the stages in order. A missing output means that sta
 
 ## Current work
 
-[M1 vault consistency passed automated checks](04_validation/output/m1-vault-consistency/validation.md). Start [requirements](01_requirements/CONTEXT.md) for `m2-link-index` using the [milestone criteria](../PROJECT.md#9-milestones-and-initial-acceptance-criteria).
+[M2 tabs and wheel input passed automated checks](04_validation/output/m2-workspace-tabs/validation.md). The owner deferred further graph refinements, including physical scrolling verification, to a later milestone. Next, start [requirements](01_requirements/CONTEXT.md) for `m3-note-history` using the [milestone criteria](../PROJECT.md#9-milestones-and-initial-acceptance-criteria).
+
+Use the [validated Notes fixture](04_validation/output/m2-notes-fixture/validation.md) for manual graph and backlink testing.
 
 ## Evaluate the experiment
 

@@ -138,7 +138,9 @@ Consider stable node identifiers independent of filenames so renames do not dest
 
 ### 6.2 Graph and navigation
 
-- Display notes and relationships in an interactive graph; click a node to open its document.
+- Display notes and relationships in an interactive graph. Open Markdown files, graph nodes, local links and backlinks in separate note tabs. Focus the existing tab for the same vault-relative path. Distinguish identical filenames in different folders.
+- Keep a graph tab open alongside note tabs. Preserve its zoom, pan, search, selected center and filters while switching tabs. Closing one tab leaves the others available. Clear tabs on vault change and protect active drafts.
+- Within the graph canvas, mouse-wheel and trackpad scrolling zoom around the pointer without scrolling the page. Provide zoom buttons, a percentage and Fit to restore the full view. Verify wheel input in the Windows desktop build.
 - Provide backlinks, local neighborhood views, search, zoom/pan and filtering by node type or relationship.
 - Highlight selected nodes and, later, the agent's actual active context. The graph should help navigation, not merely decorate the workspace.
 - Treat inferred relationships as suggestions until accepted; distinguish them from explicit links.
@@ -206,7 +208,7 @@ Measure context size, retrieval accuracy, resume success, review effort, stale-d
 |---|---|
 | M0 — ICM bootstrap | Reviewed workspace, recorded decisions, successful fresh-session walk test |
 | M1 — Vault foundation | Open a local vault, edit Markdown, detect external edits, resolve links, restart without loss |
-| M2 — Visual workspace | Navigate a graph to notes and backlinks; index can be rebuilt from source files |
+| M2 — Visual workspace | Rebuild the index from files, zoom and pan the graph, open notes and backlinks in tabs, and return to the preserved graph view |
 | M3 — Living history | Make a change, view note and vault history, inspect diff, restore prior content, detect stale write |
 | M4 — Single agent | One conversation can inspect scoped context, propose a linked document update, obtain approval and apply a recorded change set |
 | M5 — Dogfood | Use Kaleidos to inspect and manage its own development knowledge; document actual ICM benefits and limitations |
