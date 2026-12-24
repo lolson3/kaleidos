@@ -7,7 +7,16 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+cap-std = "3"
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
 
 [profile.dev]
 debug = 0
+
+[dev-dependencies]
+tempfile = "3"
+
+[target."cfg(windows)".dev-dependencies]
+junction = "1"
