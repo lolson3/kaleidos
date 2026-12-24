@@ -51,6 +51,22 @@ button:disabled { opacity: .55; cursor: default; }
 .quiet, .entry { color: #21594e; background: transparent; }
 .quiet:hover, .entry:hover, .entry[aria-current] { background: #dceae1; }
 nav, section { overflow: auto; overflow-wrap: anywhere; }
+.documents { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.documents > section { flex: 1; min-height: 0; }
+.documents > p { padding: 0 6%; }
+.tabs {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  background: #eff3ed;
+  border-bottom: 1px solid #dce5dc;
+  scrollbar-width: thin;
+}
+.tab { display: flex; flex: none; border-right: 1px solid #dce5dc; }
+.tab:has([aria-selected="true"]) { background: #faf9f4; box-shadow: inset 0 3px #267c6e; }
+.tab [role="tab"] { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab button { border-radius: 0; padding: 10px 9px; }
+.tab button:last-child { font-size: 17px; padding: 4px 8px; }
 nav { background: #eff3ed; padding: 12px; border-right: 1px solid #dee4dc; }
 .tools { justify-content: space-between; }
 .location { margin: 16px 0; color: #50665e; font-size: 13px; font-weight: 600; }
@@ -93,3 +109,54 @@ article blockquote { border-left: 3px solid #d7a060; padding-left: 16px; margin-
   tab-size: 4;
 }
 .editor article { width: 100%; margin-top: 0; }
+header button[aria-pressed="true"] { background: #dceae1; }
+.graph-panel { display: flex; flex-direction: column; min-height: 100%; gap: 12px; }
+.graph-panel strong { font: 24px Georgia, serif; }
+.graph-summary { font-size: 13px; color: #49665f; }
+.graph-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.graph-controls input, .graph-controls select {
+  font: 14px "Segoe UI", sans-serif;
+  min-width: 0;
+  color: inherit;
+  background: #fffefa;
+  border: 1px solid #bbcfc6;
+  border-radius: 6px;
+  padding: 7px;
+}
+.graph-controls input { flex: 1 1 120px; }
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  background: #fffefa;
+  border: 1px solid #bbcfc6;
+  border-radius: 7px;
+}
+.zoom-controls span { min-width: 6ch; text-align: center; font: 14px "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+.zoom-controls button { font-size: 20px; padding: 4px 10px; line-height: 24px; }
+.zoom-controls button:last-child { font-size: 14px; border-left: 1px solid #bbcfc6; }
+.graph-surface { overscroll-behavior: contain; }
+.map {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: max(235px, calc(100vh - 350px));
+  background: radial-gradient(#dce5dc .9px, transparent 1px) 0 0 / 18px 18px, #f5f7f0;
+  border: 1px solid #dce5dc;
+  border-radius: 12px;
+  touch-action: none;
+  cursor: grab;
+}
+.map:active { cursor: grabbing; }
+.map g { cursor: pointer; }
+.map circle { fill: #27796e; stroke: #d6ebe2; stroke-width: 4px; }
+.map [aria-current] circle { fill: #b66918; stroke: #f7dfb8; }
+.map g:hover circle, .map g:focus-visible circle { stroke: #133e36; }
+.map text { font-size: 13px; fill: #153c38; paint-order: stroke; stroke: #f5f7f0; stroke-width: 5px; }
+.backlinks h2 { font: 21px Georgia, serif; }
+@media (max-width: 700px) {
+  header { padding: 0 6px; gap: 2px; }
+  header svg { display: none; }
+  .workspace { grid-template-columns: 146px minmax(0, 1fr); }
+  header button, .workspace nav { padding: 7px; }
+  .tools { flex-wrap: wrap; }
+}

@@ -46,6 +46,197 @@ const listing = {
   entries: [{ name: "Notes", folder: true }, { name: "Welcome.md", folder: false }],
 };
 
+const snapshot = {
+  nodes: ["Welcome.md", "Notes/Plan.md", "Next.md", "Isolated.md"],
+  edges: [["Notes/Plan.md", "Welcome.md"], ["Welcome.md", "Next.md"]],
+  skipped: 0, unresolved: 1,
+};
+
+async function openConnections(view: string) {
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce("Welcome text").mockResolvedValueOnce(snapshot);
+  render(<App />);
+  await click("Open vault");
+  await click("Welcome.md");
+  await click(view);
+  await screen.findByText(/4 notes · 2 links/);
+  expect(command).toHaveBeenLastCalledWith("link_index", { session: 1, request: expect.any(String) });
+}
+
+it("keeps the pointer anchored while scrolling the Notes graph and clamps both zoom limits", async () => {
+  const nodes = Object.keys(import.meta.glob("../fixtures/Notes/**/*.{md,MD}"))
+    .map(path => path.replace("../fixtures/Notes/", ""));
+  expect(nodes).toContain("First Light.md");
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce({ ...snapshot, nodes, edges: [] });
+  render(<App />);
+  await click("Open vault");
+  await click("Graph");
+  const map = await screen.findByLabelText("Note relationships");
+  Object.defineProperties(map.parentElement!, {
+    getBoundingClientRect: { value: () => ({ left: 100, top: 50, width: 800, height: 400 }) },
+  });
+  const initial = map.getAttribute("viewBox");
+  function point() {
+    const [x, y, w, h] = map.getAttribute("viewBox")!.split(" ").map(Number);
+    const ratio = Math.max(w / 800, h / 400);
+    return [x + w / 2 + 120 * ratio, y + h / 2 - 75 * ratio];
+  }
+  const wheel = (deltaY: number, deltaMode = 0) => fireEvent.wheel(map.querySelector("circle")!, {
+    clientX: 620, clientY: 175, deltaY, deltaMode, cancelable: true,
+  });
+  const anchor = point();
+  expect(wheel(-100)).toBe(false);
+  expect(screen.getByText("128%")).toBeTruthy();
+  point().forEach((value, i) => expect(value).toBeCloseTo(anchor[i]));
+  wheel(100);
+  expect(screen.getByText("100%")).toBeTruthy();
+  for (let i = 0; i < 4; i++) wheel(1, 2);
+  expect(screen.getByRole("button", { name: "Zoom out" }).hasAttribute("disabled")).toBe(true);
+  for (let i = 0; i < 12; i++) wheel(-15, 1);
+  expect(screen.getByRole("button", { name: "Zoom in" }).hasAttribute("disabled")).toBe(true);
+  point().forEach((value, i) => expect(value).toBeCloseTo(anchor[i]));
+  await click("Fit");
+  expect(map.getAttribute("viewBox")).toBe(initial);
+  await click("Zoom out");
+  expect(screen.getByText("80%")).toBeTruthy();
+  await click("Zoom in");
+  expect(screen.getByText("100%")).toBeTruthy();
+});
+
+it("filters the graph, zooms, pans and opens a nested note", async () => {
+  await openConnections("Graph");
+  const map = screen.getByLabelText("Note relationships");
+  expect(map.querySelector('[aria-current="true"]')?.getAttribute("aria-label")).toBe("Welcome.md");
+  const initial = map.getAttribute("viewBox");
+  await click("Zoom in");
+  expect(map.getAttribute("viewBox")).not.toBe(initial);
+  await click("Fit");
+  expect(map.getAttribute("viewBox")).toBe(initial);
+  Object.defineProperties(map, {
+    clientWidth: { value: 640 }, clientHeight: { value: 400 }, setPointerCapture: { value: vi.fn() },
+  });
+  fireEvent(map, new MouseEvent("pointerdown", { bubbles: true, clientX: 10 }));
+  fireEvent(map, new MouseEvent("pointermove", { bubbles: true, clientX: 42 }));
+  expect(map.getAttribute("viewBox")).not.toBe(initial);
+  expect(map.getAttribute("viewBox")).not.toContain("NaN");
+  typeInto("Relationships", "near");
+  expect(screen.queryByRole("button", { name: "Isolated.md" })).toBeNull();
+  typeInto("Relationships", "out");
+  expect(screen.queryByRole("button", { name: "Notes/Plan.md" })).toBeNull();
+  typeInto("Relationships", "in");
+  expect(screen.queryByRole("button", { name: "Next.md" })).toBeNull();
+  typeInto("Search notes", "absent");
+  expect(screen.getByText("No matching notes.")).toBeTruthy();
+  typeInto("Search notes", "plan");
+  command.mockResolvedValueOnce({ name: "Plan.md", folders: ["Notes"], entries: [], text: "Plan text" });
+  await click("Notes/Plan.md");
+  await screen.findByText("Plan text");
+  expect(command).toHaveBeenLastCalledWith("follow_link", {
+    session: 1, folders: [], target: "/Notes/Plan.md", wiki: false,
+  });
+  await click("Edit");
+  expect(screen.getByRole("button", { name: "Graph" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("rebuilds backlinks and follows the updated source", async () => {
+  await openConnections("Backlinks");
+  expect(screen.getByText(/Notes\/Plan.md/)).toBeTruthy();
+  expect(screen.queryByText(/Next.md/)).toBeNull();
+  command.mockResolvedValueOnce({ ...snapshot, edges: [["Next.md", "Welcome.md"]] })
+    .mockResolvedValueOnce({ name: "Next.md", folders: [], entries: [], text: "New source" });
+  await click("Rebuild");
+  await click("↗ Next.md");
+  await screen.findByText("New source");
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  expect(screen.getByRole("tab", { name: "Next.md", selected: true })).toBeTruthy();
+});
+
+function selectTab(name: string) {
+  fireEvent.click(screen.getByRole("tab", { name }));
+}
+
+it("keeps graph position, search, center and filters while opening nodes and files", async () => {
+  await openConnections("Graph");
+  typeInto("Relationships", "near");
+  typeInto("Search notes", "md");
+  await click("Zoom in");
+  const map = screen.getByLabelText("Note relationships");
+  const frame = map.getAttribute("viewBox");
+  command.mockResolvedValueOnce({ name: "Plan.md", folders: ["Notes"],
+    entries: [{ name: "Plan.md", folder: false }], text: "Plan content" });
+  await click("Notes/Plan.md");
+  await screen.findByText("Plan content");
+  expect(screen.getAllByRole("tab")).toHaveLength(3);
+  expect(screen.getByRole("tab", { name: "Notes/Plan.md", selected: true })).toBeTruthy();
+  selectTab("Graph");
+  expect(screen.getByLabelText("Note relationships").getAttribute("viewBox")).toBe(frame);
+  expect(screen.getByDisplayValue("Neighborhood")).toBeTruthy();
+  expect(screen.getByDisplayValue("md")).toBeTruthy();
+  expect(map.querySelector('[aria-current="true"]')?.getAttribute("aria-label")).toBe("Welcome.md");
+  command.mockResolvedValueOnce("Updated plan");
+  await click("Plan.md");
+  await screen.findByText("Updated plan");
+  expect(screen.getAllByRole("tab")).toHaveLength(3);
+  await click("Close Notes/Plan.md");
+  expect(screen.getByRole("tab", { name: "Graph", selected: true })).toBeTruthy();
+  expect(command.mock.calls.filter(([name]) => name === "link_index")).toHaveLength(1);
+  command.mockResolvedValueOnce({ name: "Welcome.md", folders: [], entries: listing.entries, text: "Back home" });
+  selectTab("Welcome.md");
+  await screen.findByText("Back home");
+  await click("Close Graph");
+  expect(screen.getAllByRole("tab")).toHaveLength(1);
+  expect(screen.getByText("Back home")).toBeTruthy();
+});
+
+it("distinguishes duplicate leaf names, keeps the current note on failure and clears tabs on switch", async () => {
+  const log = { name: "Log.md", folder: false };
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce("Original").mockResolvedValueOnce([log])
+    .mockResolvedValueOnce("[Other](../Studio/Log.md)")
+    .mockResolvedValueOnce({ folders: ["Studio"], name: "Log.md", entries: [log], text: "Studio text" })
+    .mockRejectedValueOnce("Missing note").mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ session: 2, name: "Other", entries: [] });
+  render(<App />);
+  await click("Open vault");
+  await click("Welcome.md");
+  await click("Notes");
+  await click("Log.md");
+  await click("Other");
+  await screen.findByText("Studio text");
+  expect(screen.getByRole("tab", { name: "Studio/Log.md", selected: true })).toBeTruthy();
+  selectTab("Notes/Log.md");
+  await screen.findByText("Missing note");
+  expect(screen.getByText("Studio text")).toBeTruthy();
+  await click("Edit");
+  expect(screen.getByRole("tab", { name: "Welcome.md" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Close Studio/Log.md" }).hasAttribute("disabled")).toBe(true);
+  await click("Cancel");
+  await click("Switch vault");
+  await screen.findByRole("main", { busy: false });
+  expect(screen.getAllByRole("tab")).toHaveLength(3);
+  await click("Switch vault");
+  await screen.findByText(/No folders/);
+  expect(screen.queryByRole("tab")).toBeNull();
+});
+
+it("cancels an unfinished graph and ignores its result after a switch", async () => {
+  let finish!: (data: typeof snapshot) => void;
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
+    .mockReturnValueOnce(new Promise<typeof snapshot>(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ session: 2, name: "Second", entries: [] })
+    .mockResolvedValueOnce(undefined);
+  render(<App />);
+  await click("Open vault");
+  await click("Graph");
+  await screen.findByText(/Reading local/);
+  await click("Switch vault");
+  await screen.findByText(/No folders/);
+  expect(command).toHaveBeenCalledWith("cancel_index", { request: expect.any(String) });
+  await act(async () => { finish(snapshot); });
+  expect(screen.queryByLabelText("Note relationships")).toBeNull();
+});
+
 it("keeps the source on a broken link and follows local links in the reading preview", async () => {
   command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
     .mockResolvedValueOnce("[Missing](My%20note.md#part) [[Notes/Idea|Next]] `[[Code]]` [Site](//host/a.md)")

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Editor, Preview, type Note } from "./Editor";
+import { Graph } from "./Graph";
 
 type Entry = { name: string; folder: boolean };
 type Listing = { session: number; name: string; entries: Entry[] };
@@ -14,7 +15,17 @@ export function VaultBrowser({ logo }: { logo: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
+  const [view, setView] = useState<"graph" | "backlinks" | null>(null);
+  const [tabs, setTabs] = useState<string[]>([]);
+  const [graphCenter, setGraphCenter] = useState<string | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const current = note ? [...folders, note.name].join("/") : "";
+  const selected = view === "graph" ? "graph" : current;
   const active = vault?.session;
+
+  useEffect(() => {
+    strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected]);
 
   useEffect(() => {
     setWarning("");
@@ -71,15 +82,26 @@ export function VaultBrowser({ logo }: { logo: ReactNode }) {
     }
   }
 
-  function show(listing: Listing | null, path: string[] = []) {
+  function changeVault(listing: Listing | null) {
+    setTabs([]);
+    setGraphCenter(null);
+    setView(null);
     setVault(listing);
-    setFolders(path);
+    setFolders([]);
     setNote(null);
+  }
+
+  function showNote(next: Note, path: string[]) {
+    const key = [...path, next.name].join("/");
+    setTabs(previous => previous.includes(key) ? previous : [...previous, key]);
+    setFolders(path);
+    setNote(next);
+    setView(null);
   }
 
   const open = () => run(async () => {
     const selected = await invoke<Listing | null>("open_vault");
-    if (selected) show(selected);
+    if (selected) changeVault(selected);
   });
 
   const alert = error && <p role="alert">{error}</p>;
@@ -107,33 +129,69 @@ export function VaultBrowser({ logo }: { logo: ReactNode }) {
         return { ...previous, entries: updated };
       });
     }
-    setNote(saved);
+    showNote(saved, folders);
     setEditing(null);
   }
   const browse = (path: string[]) => run(async () => {
     const items = await invoke<Entry[]>("list_folder", { session, folders: path });
-    show({ session, name, entries: items }, path);
+    setVault({ session, name, entries: items });
+    setFolders(path);
+    setNote(null);
+    if (view !== "graph") setView(null);
   });
   const read = (file: string) => run(async () => {
-    setNote(null);
     const text = await invoke<string>("read_note", { session, folders, name: file });
-    setNote({ name: file, text });
+    showNote({ name: file, text }, folders);
   });
   const follow = (target: string, wiki: boolean) => run(async () => {
     const result = await invoke<Destination>("follow_link", { session, folders, target, wiki });
-    setFolders(result.folders);
     setVault({ session, name, entries: result.entries });
-    setNote({ name: result.name, text: result.text });
+    showNote({ name: result.name, text: result.text }, result.folders);
   });
   const close = () => run(async () => {
     await invoke("close_vault");
-    show(null);
+    changeVault(null);
   });
 
+  function openGraph() {
+    setError("");
+    setGraphCenter(previous => previous ?? current);
+    setView("graph");
+  }
+
+  function activate(path: string) {
+    setError("");
+    if (path === "graph") openGraph();
+    else if (path === current) setView(null);
+    else void follow("/" + path, false);
+  }
+
+  function closeTab(path: string) {
+    setError("");
+    if (path === "graph") {
+      setGraphCenter(null);
+      if (view === "graph") setView(null);
+      return;
+    }
+    const remaining = tabs.filter(tab => tab !== path);
+    setTabs(remaining);
+    if (path !== current) return;
+    setNote(null);
+    if (graphCenter !== null) setView("graph");
+    else {
+      setView(null);
+      const next = remaining[Math.min(tabs.indexOf(path), remaining.length - 1)];
+      if (next) activate(next);
+    }
+  }
+
+  const visibleTabs = graphCenter === null ? tabs : ["graph", ...tabs];
   return (
     <main className="workspace" aria-busy={busy}>
       <header>
         {logo}<strong title={name}>{name}</strong>
+        <button className="quiet" aria-pressed={view === "graph"} disabled={locked}
+          onClick={openGraph}>Graph</button>
         <button disabled={locked} onClick={open}>Switch vault</button>
         <button className="quiet" disabled={locked} onClick={close}>Close vault</button>
       </header>
@@ -145,6 +203,7 @@ export function VaultBrowser({ logo }: { logo: ReactNode }) {
         </div>
         <div className="location">{[name, ...folders].join(" / ")}</div>
         <button className="new-note" disabled={locked} onClick={() => {
+          setView(null);
           setError("");
           setEditing("new");
         }}>New note</button>
@@ -157,22 +216,48 @@ export function VaultBrowser({ logo }: { logo: ReactNode }) {
           </button>
         ))}
       </nav>
-      <section aria-label={editing ? "Note editor" : "Note preview"} key={editing ?? note?.name}>
+      <div className="documents">
+        {!!visibleTabs.length && <div className="tabs" ref={strip} role="tablist" aria-label="Open documents">
+          {visibleTabs.map(path => {
+            const label = path === "graph" ? "Graph" : path;
+            return <div className="tab" key={path}>
+              <button role="tab" aria-selected={selected === path} className="quiet" title={label}
+                disabled={locked} onClick={() => activate(path)}>{label}</button>
+              <button className="quiet" aria-label={`Close ${label}`} disabled={locked}
+                onClick={() => closeTab(path)}>×</button>
+            </div>;
+          })}
+        </div>}
         {alert}
         {warning && <p role="alert">{warning}</p>}
         {busy && <p role="status">Loading…</p>}
-        {editing ? (
+        {graphCenter !== null && <section hidden={view !== "graph"} aria-label="graph">
+          <Graph session={session} current={graphCenter} busy={busy} backlinks={false}
+            open={path => follow("/" + path, false)} close={() => closeTab("graph")} />
+        </section>}
+        {view !== "graph" && <section aria-label={view ?? (editing ? "Note editor" : "Note preview")}
+          key={view ?? editing ?? current}>
+        {view === "backlinks" ? (
+          <Graph session={session} current={current}
+            busy={busy} backlinks open={path => follow("/" + path, false)}
+            close={() => { setError(""); setView(null); }} />
+        ) : editing ? (
           <Editor note={editing === "edit" ? note : null} save={save} cancel={() => setEditing(null)} />
         ) : note ? (
           <>
             <div className="tools">
               <div className="location">{note.name}</div>
-              <button disabled={busy} onClick={() => { setError(""); setEditing("edit"); }}>Edit</button>
+              <div className="actions">
+                <button className="quiet" disabled={busy}
+                  onClick={() => { setError(""); setView("backlinks"); }}>Backlinks</button>
+                <button disabled={busy} onClick={() => { setError(""); setEditing("edit"); }}>Edit</button>
+              </div>
             </div>
             <Preview text={note.text} follow={follow} busy={busy} />
           </>
         ) : !busy && !error && <p>Select a Markdown note to read it here.</p>}
-      </section>
+        </section>}
+      </div>
     </main>
   );
 }
