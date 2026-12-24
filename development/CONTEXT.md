@@ -17,7 +17,7 @@ For a given change ID, walk the stages in order. A missing output means that sta
 
 ## Current work
 
-[M1 desktop shell passed](04_validation/output/m1-desktop-shell/validation.md). Start [requirements](01_requirements/CONTEXT.md) for `m1-vault-access` using the [vault requirements](../PROJECT.md#61-vault-and-editing).
+[M1 vault consistency passed automated checks](04_validation/output/m1-vault-consistency/validation.md). Start [requirements](01_requirements/CONTEXT.md) for `m2-link-index` using the [milestone criteria](../PROJECT.md#9-milestones-and-initial-acceptance-criteria).
 
 ## Evaluate the experiment
 
