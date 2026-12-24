@@ -90,6 +90,30 @@ async fn save_note(
 }
 
 #[tauri::command]
+async fn link_index(
+    state: State<'_, Storage>,
+    session: u32,
+    request: String,
+) -> Reply<vault::index::Index> {
+    let scan = state
+        .lock()
+        .map_err(|_| "Vault unavailable.")?
+        .start_scan(session, request)?;
+    tauri::async_runtime::spawn_blocking(move || scan.build())
+        .await
+        .map_err(|_| "Indexing interrupted.")?
+}
+
+#[tauri::command]
+fn cancel_index(state: State<Storage>, request: String) -> Reply<()> {
+    state
+        .lock()
+        .map_err(|_| "Vault unavailable.")?
+        .cancel_scan(&request);
+    Ok(())
+}
+
+#[tauri::command]
 fn close_vault(state: State<Storage>) -> Reply<()> {
     state.lock().map_err(|_| "Vault unavailable.")?.close();
     Ok(())
@@ -105,6 +129,8 @@ fn main() {
             read_note,
             follow_link,
             save_note,
+            link_index,
+            cancel_index,
             close_vault
         ])
         .run(tauri::generate_context!())
