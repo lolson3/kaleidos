@@ -28,3 +28,7 @@ rustc-ice-*.txt
 /node_modules/
 /dist/
 /src-tauri/gen/
+
+# Local test vaults
+/fixtures/Notes/
+/fixtures/osrs/notes/
