@@ -12,6 +12,44 @@ pub struct Destination {
 const MISSING: &str = "Linked note not found.";
 const AMBIGUOUS: &str = "Multiple notes match this link. Specify a folder.";
 
+pub(super) fn normalize(
+    current: &[String],
+    target: &str,
+    wiki: bool,
+) -> Result<(Vec<String>, String, bool)> {
+    let mut parts = target.split('/');
+    let leaf = parts.next_back().ok_or(MISSING)?;
+    validate_component(leaf)?;
+    let wanted = if markdown(leaf) {
+        leaf.to_owned()
+    } else {
+        format!("{leaf}.md")
+    };
+    let global = wiki && !target.contains('/');
+    let mut folders = if target.starts_with('/')
+        || (wiki && !target.starts_with("./") && !target.starts_with("../"))
+    {
+        Vec::new()
+    } else {
+        current.to_vec()
+    };
+    for (index, part) in parts.enumerate() {
+        match part {
+            "" if index == 0 => (),
+            "." => (),
+            ".." => {
+                folders.pop().ok_or("This link leaves the vault.")?;
+            }
+            name => {
+                validate_component(name)?;
+                folders.push(name.into());
+            }
+        }
+    }
+
+    Ok((folders, wanted, global))
+}
+
 impl Vault {
     pub fn follow(
         &self,
@@ -20,36 +58,7 @@ impl Vault {
         target: &str,
         wiki: bool,
     ) -> Result<Destination> {
-        let mut parts = target.split('/');
-        let leaf = parts.next_back().ok_or(MISSING)?;
-        validate_component(leaf)?;
-        let wanted = if markdown(leaf) {
-            leaf.to_owned()
-        } else {
-            format!("{leaf}.md")
-        };
-        let global = wiki && !target.contains('/');
-        let mut folders = if target.starts_with('/')
-            || (wiki && !target.starts_with("./") && !target.starts_with("../"))
-        {
-            Vec::new()
-        } else {
-            current.to_vec()
-        };
-        for (index, part) in parts.enumerate() {
-            match part {
-                "" if index == 0 => (),
-                "." => (),
-                ".." => {
-                    folders.pop().ok_or("This link leaves the vault.")?;
-                }
-                name => {
-                    validate_component(name)?;
-                    folders.push(name.into());
-                }
-            }
-        }
-
+        let (folders, wanted, global) = normalize(current, target, wiki)?;
         // Search subfolders only for bare wiki names.
         let mut pending = vec![folders];
         let mut found = None;

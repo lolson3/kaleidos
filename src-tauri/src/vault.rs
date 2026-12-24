@@ -1,3 +1,4 @@
+pub mod index;
 pub mod links;
 
 use cap_std::fs::{Dir, Metadata};
@@ -27,6 +28,7 @@ pub struct Vault {
     after_stage: Option<Box<dyn Fn() + Send>>,
     session: u32,
     root: Option<Dir>,
+    scan: Option<(String, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
 }
 
 fn linked(meta: &Metadata) -> bool {
@@ -95,6 +97,7 @@ impl Vault {
             .unwrap_or(path.as_os_str())
             .to_string_lossy()
             .into_owned();
+        self.close();
         self.session += 1;
         self.root = Some(root);
         Ok(Listing {
@@ -105,6 +108,7 @@ impl Vault {
     }
 
     pub fn close(&mut self) {
+        self.stop_scan();
         self.root = None;
     }
 
@@ -372,6 +376,13 @@ mod tests {
         let mut vault = Vault::default();
         let listing = vault.open(root.path()).unwrap();
         assert!(listing.entries.is_empty());
+        assert!(vault
+            .start_scan(listing.session, "test".into())
+            .unwrap()
+            .build()
+            .unwrap()
+            .nodes
+            .is_empty());
         assert!(vault
             .save(
                 listing.session,
