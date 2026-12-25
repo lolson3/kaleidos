@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "vault:seed": "node fixtures/osrs/seed.mjs",
+    "vault:reset": "node fixtures/osrs/seed.mjs --reset",
+    "vault:check": "node fixtures/osrs/seed.mjs --check",
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run --environment jsdom",
