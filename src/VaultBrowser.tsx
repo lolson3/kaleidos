@@ -310,7 +310,7 @@ export function VaultBrowser({ logo }: { logo: ReactNode }) {
         {warning && <p role="alert">{warning}</p>}
         {busy && <p role="status">Loading…</p>}
         {graphCenter !== null && <section hidden={view !== "graph"} aria-label="graph">
-          <Graph session={session} current={graphCenter} busy={busy} backlinks={false}
+          <Graph session={session} current={graphCenter} busy={busy} backlinks={false} active={view === "graph"}
             open={(path, id) => follow("/" + path, false, id)} close={() => closeTab("graph")} />
         </section>}
         {view !== "graph" && <section aria-label={view ?? (editing ? "Note editor" : "Note preview")}

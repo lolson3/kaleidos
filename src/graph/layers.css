@@ -1,0 +1,37 @@
+.graph-modes { display: inline-flex; gap: 2px; background: #e2ece6; padding: 3px; border-radius: 8px; }
+.graph-panel .graph-modes button, .layers .layer-actions button, .layers .layer-evidence button {
+  font-size: 13px; padding: 5px 8px; background: #e2ece6; color: #18594f;
+}
+.graph-modes button:hover, .layer-actions button:hover, .layer-evidence button:hover { background: #c7ddd4; }
+.graph-modes button[aria-pressed=true], .layer-actions button[aria-pressed=true] { background: #17695e; color: white; }
+.layers .graph-controls select { max-width: min(220px, 100%); }
+.layers .graph-summary { margin: 9px 0; }
+.layer-viewport {
+  height: clamp(340px, 57vh, 880px); overflow: auto; border: 1px solid #cfded5; border-radius: 10px;
+  background: radial-gradient(#d3ded8 1px, transparent 1px) 0 0 / 16px 16px #f1f5ef;
+}
+.layer-heading { position: absolute; top: 10px; color: #527069; font: 600 12px monospace; }
+.layer-card {
+  box-sizing: border-box; position: absolute; background: #fffefa; border: 1px solid #b4cdc3;
+  border-top: 3px solid #41887c; border-radius: 10px; padding: 10px 12px;
+  display: flex; flex-direction: column; box-shadow: 0 3px 6px #17352c0c;
+}
+.layer-card[data-selected=true] { outline: 2px solid #b46430; }
+.layer-copy { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 5px; }
+.layer-copy small { color: #517269; text-transform: uppercase; font: 600 11px/14px "Segoe UI", sans-serif; letter-spacing: 1px; white-space: nowrap; }
+.layer-title, .layer-copy p {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  overflow-wrap: anywhere; flex-shrink: 0;
+}
+.layer-card .layer-title { text-align: left; padding: 0; border-radius: 0; color: #123f38; background: transparent; font: 600 16px/20px "Segoe UI", sans-serif; }
+.layer-card .layer-title:hover { text-decoration: underline; background: transparent; }
+.layer-copy p { font: 13px/18px "Segoe UI", sans-serif; -webkit-line-clamp: 3; }
+.layer-copy pre { margin: 0; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: #f1f5ef; padding: 5px; }
+.layer-actions { display: flex; gap: 4px; margin-top: 6px; }
+.layer-card .layer-actions button { padding: 5px 6px; }
+.layer-actions button:last-child { margin-left: auto; }
+.layer-evidence { margin-top: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.layer-evidence h4 { margin: 12px 0 4px; }
+.layer-evidence summary { cursor: pointer; padding: 6px 0; border-bottom: 1px solid #dee4dc; }
+.layer-evidence details div { padding: 5px 12px; }
+.layer-evidence code { display: block; color: #536864; margin-top: 3px; }

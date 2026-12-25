@@ -356,6 +356,128 @@ const snapshot = {
   skipped: 0, unresolved: 1,
 };
 
+const card = {
+  path: "Welcome.md", node_id: null, title: "Harbor Radio", excerpt: "A harbor wakes.", frontmatter: "status: rough cut",
+};
+
+it("inspects saved notes and follows directed links while preserving graph zoom and tabs", async () => {
+  await openConnections("Graph");
+  await click("Zoom in");
+  const map = screen.getByLabelText("Note relationships");
+  const view = map.getAttribute("viewBox");
+  await click("Inspect nodes");
+  command.mockResolvedValueOnce(card);
+  fireEvent.keyDown(map.querySelector('[aria-label="Welcome.md"]')!, { key: "Enter" });
+  await screen.findByText("A harbor wakes.");
+  expect(command).toHaveBeenLastCalledWith("node_card", { session: 1, path: "Welcome.md", nodeId: null });
+  expect(screen.getByText("Incoming · 1")).toBeTruthy();
+  expect(screen.getByText("Outgoing · 1")).toBeTruthy();
+  fireEvent.click(screen.getByText("Frontmatter"));
+  expect(screen.getByText("status: rough cut")).toBeTruthy();
+  fireEvent.click(screen.getByText("Outgoing · 1"));
+  command.mockResolvedValueOnce({ ...card, path: "Next.md", title: "Next", excerpt: "" });
+  await click("→ Next.md");
+  await screen.findByText("No paragraph to preview.");
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  command.mockResolvedValueOnce({ name: "Next.md", folders: [], entries: [], text: "Full note" });
+  await click("Open note");
+  await screen.findByText("Full note");
+  command.mockResolvedValueOnce({ ...card, path: "Next.md", excerpt: "Updated on disk" });
+  selectTab("Graph");
+  await screen.findByText("Updated on disk");
+  expect(map.getAttribute("viewBox")).toBe(view);
+  await click("Dismiss");
+  expect(screen.queryByLabelText("Node card")).toBeNull();
+  expect(screen.getAllByRole("tab")).toHaveLength(3);
+});
+
+it("discards late card results and refreshes a reconnected node by ID", async () => {
+  let finish!: (data: unknown) => void;
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce({ ...snapshot, identities: { "Next.md": "tracked" } })
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockRejectedValueOnce("Disconnected");
+  render(<App />);
+  await click("Open vault");
+  await click("Graph");
+  await click("Inspect nodes");
+  await click("Isolated.md");
+  await click("Next.md");
+  await screen.findByText("Disconnected");
+  await act(async () => finish(card));
+  expect(screen.queryByText(card.excerpt)).toBeNull();
+  command.mockResolvedValueOnce({ ...card, node_id: "tracked", path: "Moved.md" });
+  await click("Refresh card");
+  await screen.findByText(/Moved since/);
+  expect(command).toHaveBeenLastCalledWith("node_card", { session: 1, path: "Next.md", nodeId: "tracked" });
+  command.mockResolvedValueOnce({ name: "Moved.md", node_id: "tracked", folders: [], entries: [], text: "Latest" });
+  await click("Open note");
+  await screen.findByText("Latest");
+  expect(command).toHaveBeenLastCalledWith("follow_link", {
+    session: 1, folders: [], target: "/Moved.md", wiki: false, nodeId: "tracked",
+  });
+});
+
+it("reviews a directed relationship and reverses it from the other card", async () => {
+  const ids = { "Welcome.md": "a", "Isolated.md": "b" };
+  const edge = { id: "edge", from: "a", predicate: "constrains", to: "b" };
+  const state = (count: number) => ({ vault: "v", revision: String(count),
+    edges: [{ ...edge, changes: Array.from({ length: count }, (_, i) =>
+      ({ id: String(i), actor: "Human", timestamp: 100 + i, active: i % 2 === 0 })) }] });
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce({ text: "Welcome", node_id: "a" })
+    .mockResolvedValueOnce({ ...snapshot, identities: ids, relationships: { vault: "v", edges: [] } })
+    .mockResolvedValueOnce({ ...card, node_id: "a" });
+  render(<App />);
+  await click("Open vault");
+  await click("Welcome.md");
+  await click("Graph");
+  await click("Inspect nodes");
+  fireEvent.click(screen.getByLabelText("Note relationships").querySelector('[aria-label="Welcome.md"]')!);
+  await click("+ Add relationship");
+  fireEvent.change(screen.getByLabelText("Relationship"), { target: { value: "constrains" } });
+  fireEvent.change(screen.getByLabelText("Target note"), { target: { value: "b" } });
+  await click("Review");
+  expect(command.mock.calls.some(([name]) => name === "change_relationship")).toBe(false);
+  await click("Cancel");
+  await click("Review");
+  command.mockResolvedValueOnce(state(1));
+  await click("Confirm add");
+  const change = { ...edge, from_path: "Welcome.md", to_path: "Isolated.md", vault: "v" };
+  expect(command).toHaveBeenLastCalledWith("change_relationship", {
+    session: 1, change: { ...change, revision: null, id: null, active: true },
+  });
+  const label = "Welcome.md constrains Isolated.md";
+  await screen.findByRole("img", { name: label });
+  expect(screen.getByText("Outgoing · 1")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Relationships"), { target: { value: "out" } });
+  expect(screen.getByRole("button", { name: "Isolated.md" })).toBeTruthy();
+  command.mockResolvedValueOnce({ ...card, node_id: "b", path: "Isolated.md", title: "Target" });
+  await click("constrains Isolated.md");
+  await screen.findByRole("button", { name: "constrained by Welcome.md" });
+  await click("Remove");
+  command.mockResolvedValueOnce(state(2));
+  await click("Confirm remove");
+  await screen.findByText("History · 2");
+  expect(command).toHaveBeenLastCalledWith("change_relationship", {
+    session: 1, change: { ...change, revision: "1", active: false },
+  });
+  expect(screen.queryByRole("img", { name: label })).toBeNull();
+  await click("Restore");
+  command.mockRejectedValueOnce("Graph changed. Rebuild.");
+  await click("Confirm restore");
+  await screen.findByText("Graph changed. Rebuild.");
+  expect(screen.queryByRole("img", { name: label })).toBeNull();
+  await click("Cancel");
+  await click("Restore");
+  command.mockResolvedValueOnce(state(3));
+  await click("Confirm restore");
+  await screen.findByRole("img", { name: label });
+  expect(command).toHaveBeenLastCalledWith("change_relationship", {
+    session: 1, change: { ...change, revision: "2", active: true },
+  });
+});
+
 async function openConnections(view: string) {
   command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
     .mockResolvedValueOnce("Welcome text").mockResolvedValueOnce(snapshot);
