@@ -10,6 +10,9 @@ use std::sync::{
 
 #[derive(Default, Serialize, Debug, PartialEq)]
 pub struct Index {
+    pub identities: std::collections::BTreeMap<String, uuid::Uuid>,
+    pub disconnected: usize,
+    pub identity_error: bool,
     pub nodes: Vec<String>,
     edges: BTreeSet<(String, String)>,
     skipped: usize,
@@ -156,6 +159,20 @@ impl Scan {
         }
         result.nodes.retain(|path| !unreadable.contains(path));
         result.edges.retain(|(_, path)| !unreadable.contains(path));
+        match self.vault.identities(id) {
+            Ok(Some(map)) => {
+                for b in map.nodes {
+                    self.check()?;
+                    if result.nodes.binary_search(&b.path).is_ok() && b.verified(&self.vault, id) {
+                        result.identities.insert(b.path, b.id);
+                    } else {
+                        result.disconnected += 1;
+                    }
+                }
+            }
+            Ok(None) => {}
+            Err(_) => result.identity_error = true,
+        }
         self.check()?;
         Ok(result)
     }

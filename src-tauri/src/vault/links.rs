@@ -3,6 +3,7 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct Destination {
+    pub node_id: Option<uuid::Uuid>,
     folders: Vec<String>,
     entries: Vec<Entry>,
     name: String,
@@ -85,8 +86,12 @@ impl Vault {
             }
         }
         let (folders, name, entries) = found.ok_or(MISSING)?;
-        let text = self.read(session, &folders, &name)?;
+        let (text, node_id) = match self.document(session, &folders, &name, None)? {
+            super::identity::Document::Plain(text) => (text, None),
+            super::identity::Document::Tracked { text, node_id } => (text, Some(node_id)),
+        };
         Ok(Destination {
+            node_id,
             folders,
             entries,
             name,
