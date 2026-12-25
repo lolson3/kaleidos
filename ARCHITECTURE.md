@@ -27,14 +27,30 @@ All references resolve within one vault. IDs are immutable, opaque and independe
 | Node | `id, type, title, properties, revisionId, document?` | May exist without a file. Start with zero or one owned document. A document has one owning node. |
 | Document binding | `nodeId, relativePath, contentRevisionId` | The file at the validated path owns the Markdown body. An in-app move updates the binding and keeps the ID. |
 | Relationship | `id, predicate, fromNodeId, toNodeId, properties, revisionId` | Both endpoints belong to the vault. Multiple predicates can connect the same pair. Preserve direction and meaning. |
-| View | `id, name, filters, layout, showConversations` | A saved arrangement can be recreated without changing project semantics. |
-| Placement | `viewId, entityRef, position, size, detail, collapsed` | An entity reference identifies a node or an optional discussion overlay. Many views can place the same entity. |
+| View | `id, name, hierarchy, roots, expanded, levelLimit?, filters, detail, layout, camera, showConversations, visiblePlanes?, activePlane?, aggregateHidden?` | An arrangement in one workspace. Interpret a legacy level limit as a contiguous initial mask when no explicit mask exists. Detail is a preference or override. Save only durable entity references. |
+| Placement | `viewId, occurrenceId, entityRef, x, y, z?, width, height, depth?, planeId?, pinned?` | Arrangement-local. Resolve absent elevation from plane and absent thickness from style. Never infer semantic depth from a coordinate. |
+| Plane | `projectionId, planeId, relativeLevel, elevation` | Derived from the active hierarchy and frame. Reconcile visibility by stable keys within that frame. |
+| Camera | `target, orientation, projection, scale, clipRange` | Orthographic by default. Presets update the camera alone. Keep transient animation and viewport size out of project records. |
+| Interaction | `session, sceneGeneration, selectionIds, focusedId?, hover?, gesture?` | Session only. Link selection to entities and hits to occurrences. |
+| Bundle | `fromRef, predicate, toRef, memberEdgeIds[], classification` | Derived evidence for one projection. Preserve original endpoints via snapshot lookup. |
+| Scene | `session, generation, sourceRevision, planes[], blocks[], routes[], overlays[]` | Rebuildable world geometry, content references and picking keys. No window, GPU or React types. |
 
 Start with named types and a map of structured values such as text, numbers, dates, booleans and lists. A type can supply labels, validation and default card fields. Validate known values, preserve unknown ones and render a generic card for an unfamiliar type. For example, a recording has a duration and a rights status, while a field observation may have only properties. No class hierarchy or plugin registry is needed.
 
 Give each editable field one durable owner. If a field is mapped to frontmatter, both the property editor and the card edit that same field. Otherwise the canonical node record owns it. Preserve unrelated Markdown and unknown metadata. Treat generated summaries and progress calculations as derived values with source revisions. A user-authored summary can instead be an explicit property.
 
 Keep authored semantic edges separate from links inferred by parsing Markdown. A resolved link can produce a derived `references` edge. Its source text owns that link. A typed edge such as `A depends_on B`, `A requires B`, `B constrains A` or `A contains C` has its own authored meaning. An inverse label is a view of the same edge. Editing a label or moving a card cannot silently reverse an edge. Machine suggestions stay proposals until accepted. Index rebuilding must preserve all authored records.
+
+### Graph projections
+
+[Decision 0009](knowledge/decisions/0009-spatial-graph.md) replaces separate layered and topological interfaces. The [spatial specification](SPATIAL-GRAPH.md) defines interaction, hosting and delivery. The schema above is additive. Existing files, verified bindings, authored relationships, changesets and conversation references require no migration.
+
+1. **Semantic snapshot.** Retain verified node and edge IDs, predicates and source revisions. Exclude inactive revisions and report unavailable endpoints. Derive Markdown reference keys from ordered endpoints. Keep temporary file keys session-local. Never infer containment from folders or coordinates.
+2. **Hierarchy.** Resolve the selected root or forest and traversal memberships before filtering. Use the shortest path with stable input order for ties. Visit each entity once, retaining alternate parent and cycle edges. Seed unvisited cyclic components deterministically. In a framed group use its children as relative level zero and expose the frame through the breadcrumb. A leaf remains visible. A shared node can occupy a different level when reached from a different focus. Keep the frame's incident facts inspectable.
+3. **Projection.** Compute branch eligibility and visible planes separately. Hiding an intermediate plane must not hide eligible descendants on a selected deeper plane. Collapse suppresses descendants. Choose an active plane among those visible. For each filtered original edge use exact visible endpoints first. With aggregation enabled map hidden in-scope endpoints to their nearest visible display ancestor. Never map to an arbitrary peer or reassign an outside endpoint.
+4. **Evidence.** Group by ordered representative pair and predicate. Keep source IDs once per qualifying edge. Equal representatives become internal evidence. With one represented endpoint show a boundary entry with the original opposite ID and a reason (hidden or outside focus). With neither, omit the edge. When aggregation is off only direct visible pairs form drawn links. Keep hidden endpoint evidence inspectable. Camera culling and text detail never alter membership or counts.
+5. **Layout and scene.** Measure bounded content before solving rectangle positions and world routes. Keep arrangement coordinates independent of camera and visibility. Resolve each block to a placement, occurrence, entity, content revision and bounds. Resolve each route to a direct connection or bundle plus ports and world points. Overlay records reference their proposal or discussion separately. Cache by revision and affected inputs. A future projection with repeated occurrences must choose one endpoint occurrence per edge.
+6. **Interaction and rendering.** Rust interaction state owns the camera and selection for the active workspace. Consume a consistent scene generation for drawing and picking. Camera changes invalidate visibility tests and text detail alone. Filters and expansion recompute projection and affected routes. Explicit moves update arrangement geometry. Only a validated project operation replaces canonical facts. Publish a new generation atomically and ignore stale reads, picks and events from past sessions.
 
 ### Conversation graph and its connections
 
@@ -77,9 +93,17 @@ Start with a single current revision per entity and explicit predecessor links. 
 | Rust context assembly and agent | Compose a bounded request, enforce policy on each retrieval and tool call, and validate structured proposals. One logical agent serves all scopes. |
 | Provider adapter | Translate a reviewed request to the chosen model, enforce model limits, stream and cancel. Keep credentials in the platform store. No automatic hosted fallback. |
 | Mutation and history code | Validate operations, stage recovery evidence, apply accepted changes and publish outcomes. Use the same path for edits, promotions and restores. |
-| React workspace | Render projections and previews. Send user intent through narrow Tauri commands. Reflect committed revisions in every open view and preserve unsaved drafts. |
+| Rust projection and layout | Build immutable snapshot derivatives, measured placements and world scenes. Keep these modules independent of Tauri and renderer APIs. |
+| Rust interaction and GPU adapter | Translate input to camera and selection changes or application intents. Draw and pick one scene. Own disposable device resources. No vault mutation authority. |
+| React workspace | Manage tabs, document editing, inspector, accessible controls, discussions and review. Send user intent through narrow Tauri commands. Reflect committed revisions in every open view and preserve unsaved drafts. |
 
 These responsibilities can remain modules in the existing application. Use ordinary local records and deterministic queries before introducing services, generalized event infrastructure or a separate graph engine.
+
+### Graph command boundary
+
+Use a session handle, workspace ID and request sequence on control messages. Include the scene generation on hit-dependent actions. React sends viewport bounds in logical units with the current scale, focus and plane changes, filters and explicit navigation intents. Rust returns acknowledged state, visible and selected IDs, hidden counts, contributor queries and open or review intents. Share one selection state with the accessible controls. Reconcile out-of-order responses against the latest acknowledged sequence. Query bounded summaries on demand. Send neither frame data nor the entire vault through this interface.
+
+For example, opening a picked block resolves occurrence to entity in the active scene. The existing document service checks the binding at activation. If stale, offer refresh or reconnection. A proposal carries its own reviewed revision preconditions even if the scene is current. On vault close cancel pending work and clear selection, content caches and pending events.
 
 ### From focus to a model request
 
@@ -108,12 +132,22 @@ The [identity module](src-tauri/src/vault/identity.rs) checks file evidence befo
 | --- | --- |
 | [Markdown access](src-tauri/src/vault.rs) resolves paths. The [graph index](src-tauri/src/vault/index.rs) carries verified IDs for tracked nodes. [Tabs](src/VaultBrowser.tsx) use those IDs when available and temporary paths otherwise. | Persist an unambiguous ID before creating a durable reference. Preserve ordinary Markdown links and keep untracked vaults readable without writing on open. |
 | [History](src-tauri/src/vault/history.rs) records the path, content references and an optional node ID. | Extend node-linked revisions with origin messages and applied operations. Keep legacy records readable without inferring continuity from a matching name or identical bytes alone. |
-| [Graph](src/Graph.tsx) renders an SVG snapshot with geometric zoom. | Build a first read-only card from existing node data. Add semantic detail and editing through existing save and review operations. Preserve layout independently. |
+| [Graph](src/Graph.tsx) adapts a [shared snapshot](src/graph/model.ts) to [topology](src/graph/topology.ts) or [layer projections](src/graph/projection.ts), [band layout](src/graph/layout.ts) and [cards](src/graph/Layers.tsx). The topology [inspector](src/NodeCard.tsx) retains [relationship editing](src/Relationships.tsx). Both read [saved documents](src-tauri/src/vault/card.rs). | Preserve the tested identity and evidence semantics in Rust. Replace both legacy adapters together at [G2](SPATIAL-GRAPH.md#delivery-gates). Keep existing save and review operations. |
 | [Context preview](src-tauri/src/vault/context.rs) resolves tracked selections before gathering folder guidance and rechecks their bindings before returning the bounded preview. | Add source classifications, reviewed discovery and model-specific limits before sending. No model call or conversation persistence exists in the preview. |
 
 On assignment or manual reconnection, replace the temporary tab and explicit selection keys with the verified ID. Merge duplicates and retain the existing tracked tab position. Resolve a tracked activation at the current binding. Polling and saving a draft require the same ID at the original path. Never fall back to a reused path when the binding fails. Graph snapshots retain their geometry and labels until rebuilt. Markdown links and suggested guidance remain path-based. The identity store, typed edges and conversation links must be backed up with the vault.
 
+### Authored relationship storage
+
+The [first implementation](src-tauri/src/vault/relationships.rs) keeps a versioned, vault-bound `.kaleidos/relationships.json` file. One UUID identifies each ordered source, predicate and target combination. Edges between two distinct IDs may have different predicates. These are descriptive assertions. No transitive inference, cycle checks or automatic file organization occur.
+
+Each confirmed operation appends a timestamped human revision with a UUID and the new active state. The last revision determines visibility. Removal and restoration preserve the edge ID and earlier evidence. The card reads history directly from the record. Future changesets can reference these revision IDs. Document history stays separate.
+
+The graph snapshot includes a digest of the reviewed file. The writer takes the identity lock, checks the vault, digest, operation and verified endpoint bindings, stages the full bounded file and rechecks the bindings and digest before replacing it. External programs can still race the final filesystem operation. Keep all revisions together for this first version. Revisit storage before increasing the 8 MiB limit or introducing batch operations.
+
 ## Acceptance walkthrough
+
+Run the [OSRS spatial checks](SPATIAL-GRAPH.md#osrs-acceptance-walkthrough) alongside the following provenance checks.
 
 Use the fictional Harbor Radio project from the [sample vault](fixtures/Notes/Readme.MD). These are target checks for future implementations.
 
