@@ -17,7 +17,7 @@ For a given change ID, walk the stages in order. A missing output means that sta
 
 ## Current work
 
-[M2 tabs and wheel input passed automated checks](04_validation/output/m2-workspace-tabs/validation.md). The owner deferred further graph refinements, including physical scrolling verification, to a later milestone. Next, start [requirements](01_requirements/CONTEXT.md) for `m3-note-history` using the [milestone criteria](../PROJECT.md#9-milestones-and-initial-acceptance-criteria).
+The [local inspector](04_validation/output/m4-scoped-context/validation.md) and [vault-local IDs](../knowledge/decisions/0007-vault-local-identity.md) now support [tracked tabs and explicit selections](../README.md#assign-and-reconnect-node-ids). Next proposed run is `m4-node-cards`. Project a read-only summary card from a verified node and its saved document, preserving graph navigation. Typed relationships, [provider selection](../knowledge/decisions/0005-first-model-provider.md), conversations and reviewed edits remain in [M4](../PROJECT.md#9-milestones-and-initial-acceptance-criteria).
 
 Use the [validated Notes fixture](04_validation/output/m2-notes-fixture/validation.md) for manual graph and backlink testing.
 

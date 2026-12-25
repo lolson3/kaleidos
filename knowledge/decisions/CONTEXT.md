@@ -4,6 +4,12 @@ This shelf records durable development choices and their rationale. [PROJECT.md]
 
 ## Records, newest first
 
+- [0007. Keep node IDs in a vault-local mapping file](0007-vault-local-identity.md)
+
+- [0006. One shared project per vault](0006-shared-project-model.md)
+
+- [0005. Selectable model providers, starting with OpenAI](0005-first-model-provider.md)
+- [0004. Automatic note history in the vault](0004-note-history.md)
 - [0003. Desktop stack](0003-desktop-stack.md)
 - [0002. Target Windows first](0002-windows-first.md)
 - [0001. Use a four-stage ICM development workflow](0001-icm-development-workflow.md)

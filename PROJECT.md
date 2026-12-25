@@ -1,15 +1,16 @@
 # Kaleidos — Project Foundation
 
-**Status:** Initial product brief, v0.1 · 2026-12-07  
-**Purpose:** Input to the ICM Architect build process. Place this file at the repository root before scaffolding. This is a living product brief, not a finalized implementation specification or an agent-routing file.
+Updated 2026-12-24 · Living product brief
+
+[Decision 0006](knowledge/decisions/0006-shared-project-model.md) establishes the product model. The [architecture and logical schema](ARCHITECTURE.md) describe how its parts fit together. The [README](README.md) describes the working build.
 
 ## 1. Vision
 
-Kaleidos is a local-first, visual workspace for persistent AI-assisted projects. It combines Obsidian-style vaults and linked notes with a single LLM capable of navigating, discussing, and maintaining an organized project.
+Kaleidos is a local-first visual workspace for long-running projects. A vault holds **one shared project state**. Its graph connects the current ideas, evidence, decisions, plans and work. The graph is the primary workspace for understanding and changing that state.
 
-Each vault represents a **networked conversation/project**: an evolving collection of ideas, requirements, research, decisions, tasks, and conversations that share a common context. A conversation is an entry point into the project, not the sole location of its knowledge. Users should be able to leave a conversation, open another part of the project, and continue without manually reconstructing its history.
+**The vault is project memory.** Conversations preserve the questions, evidence, alternatives and reasoning behind decisions. Attributable changesets connect that reasoning to the resulting project revisions. A new conversation starts from the current project and retrieves relevant history as needed. No master thread has to stay open.
 
-The defining experience is that **the project changes in place as the conversation progresses**. When a decision is accepted, its canonical document is updated; related nodes remain connected; the prior state and reason for the change remain easy to inspect. Users should not have to sift through a long chat transcript to discover what the project currently means.
+A producer can discuss a sound recording in one conversation and the broadcast schedule in another. When a revised running time is accepted, the same item changes in its document, schedule card and every other view. Either conversation can find the current duration, examine the earlier value and follow the decision back to its source message.
 
 The kaleidoscope metaphor represents one persistent body of knowledge viewed through multiple lenses. The working product name is Kaleidos; commercial name clearance is outside the initial engineering scope.
 
@@ -20,7 +21,7 @@ The kaleidoscope metaphor represents one persistent body of knowledge viewed thr
 - Organize context hierarchically, connect it through explicit relationships, and retrieve only what a task needs.
 - Maintain one canonical home per fact or decision. Link rather than duplicate; distinguish current state from historical evidence.
 - Prefer deterministic indexing, traversal, validation, and diff generation over LLM calls.
-- Local files are authoritative; derived indexes must be rebuildable. Users must retain access to project documents outside the app.
+- Local canonical records and Markdown together define the project graph. A document owns its body. Each structured fact has one owner. Keep derived indexes rebuildable, and preserve ordinary file access outside Kaleidos.
 - Preserve user control over what the agent reads, sends to a provider, and changes. Never silently overwrite concurrent user edits.
 - Start with a small vertical slice. Do not build generalized orchestration, plugin systems, or distributed infrastructure prematurely.
 
@@ -35,11 +36,11 @@ The kaleidoscope metaphor represents one persistent body of knowledge viewed thr
 | Frontend | TypeScript + Vite + React | [Confirmed](knowledge/decisions/0003-desktop-stack.md) |
 | Markdown editing | CodeMirror 6 | Proposed |
 | Graph rendering | Cytoscape.js or Sigma.js | Evaluate with representative graph sizes; no selection yet |
-| Vault storage | Markdown + YAML frontmatter, local filesystem | Proposed |
+| Vault storage | Local Markdown and durable graph records | [Ownership](knowledge/decisions/0006-shared-project-model.md) and [vault-local ID mapping](knowledge/decisions/0007-vault-local-identity.md) accepted. Property and relationship storage remains open |
 | Derived index | SQLite (e.g. rusqlite) | Proposed; use only when needed |
 | Async/serialization/HTTP | Tokio, Serde, Reqwest | Proposed |
-| Agent integration | Provider-neutral Rust interface, streaming and tool calls | Proposed; initial provider undecided |
-| History | Application-level revision records and diffs; optional Git integration | Proposed |
+| Agent integration | Selectable hosted and local model providers, starting with the OpenAI API | [Provider strategy accepted](knowledge/decisions/0005-first-model-provider.md). Implementation pending |
+| History | Automatic vault-local revisions independent of Git, with a storage interface for future optional cloud offload | [Accepted](knowledge/decisions/0004-note-history.md) |
 | Development VCS | Git | Proposed |
 
 Keep domain logic independent of Tauri. The webview handles presentation; Rust owns vault access, indexing, context assembly, agent tool execution, and controlled mutations. Expose narrow typed IPC commands and events. Avoid placing provider secrets in frontend state or vault files. Use platform credential storage or an equivalent secure mechanism.
@@ -48,7 +49,8 @@ Keep domain logic independent of Tauri. The webview handles presentation; Rust o
 
 ```text
 kaleidos/
-├── PROJECT.md                 # This living foundation brief
+├── PROJECT.md                 # Product requirements and milestones
+├── ARCHITECTURE.md            # Logical schema and behavior across components
 ├── AGENTS.md                  # Small ICM routing entry point
 ├── README.md                  # Human-facing setup and overview
 ├── CHANGELOG.md               # Application release history (not vault history)
@@ -93,39 +95,34 @@ This is a target shape, not an instruction to create empty directories or separa
 
 ## 5. Product data model and example vault
 
-A vault is a user-selected local directory and a project boundary. A project may have multiple conversations and views sharing its canonical knowledge. Separate vaults are isolated by default; cross-vault references are an open design question.
+A vault is a user-selected local directory and the boundary for project state, permissions, conversations and history. Each vault has its own project graph and conversation graph. The [logical schema](ARCHITECTURE.md#logical-schema) defines their records and links.
+
+| Concern | Product rule |
+| --- | --- |
+| Project node | An immutable ID survives edits, changes of type, renames and moves. Titles and paths may change. A node can exist without a document. Initially a document-bearing node owns one canonical Markdown document. |
+| Properties and relationships | Types supply structured fields and useful displays. A recording can have a duration, a task a status, and a constraint a limit. Typed edges express meaning and direction. Preserve unknown fields and types. |
+| Discussion | An identifiable conversation contains addressable messages and reply branches. Many conversations can discuss the same node. One conversation can concern many nodes. |
+| Evidence of change | A changeset records who changed what, when, from which revisions, and why when known. A message can be cited without turning its claims into accepted facts. |
+| Presentation | Cards, tabs, lists, layouts and graph overlays refer to existing entities. Moving a card changes a view. Moving a document changes a locator. Neither operation creates a second node. |
+
+An illustrative vault might contain the following files. The example imposes no folder taxonomy.
 
 ```text
-ExampleVault/
-├── AGENTS.md                  # Entry point for agent navigation
-├── Project.md                 # Current concept, goals and scope
-├── Knowledge/
-│   └── Research.md
-├── Decisions/
-│   └── Example decision.md
-├── Tasks/
-│   └── Example task.md
-├── Conversations/
-│   └── Initial discussion.md
+Harbor Radio/
+├── AGENTS.md
+├── PROJECT.md
+├── Field/
+│   ├── CONTEXT.md
+│   └── Recording log.md
+├── Studio/
+│   └── Running order.md
 ├── Attachments/
-└── .kaleidos/                 # Proposed app-managed metadata
-    ├── settings.json
-    ├── history/               # Revision records; durable, not disposable
-    └── index.sqlite           # Rebuildable cache; exact location TBD
+└── .kaleidos/
+    ├── identity.json          # Optional until first ID assignment
+    └── history/               # Durable revision records and snapshots
 ```
 
-This is a default template, not a mandatory taxonomy. Users should be able to organize notes freely; the agent must understand the declared structure. Do not require every ordinary note to have an elaborate contract.
-
-Conceptual entities:
-
-- **Vault:** directory, settings, project entry point and permissions.
-- **Node:** a note, concept, task, decision, conversation, or other linked artifact. Start with documents as nodes; finer-grained blocks are undecided.
-- **Edge:** explicit note link or typed relationship (e.g. references, depends_on, implements, supersedes). Backlinks are derived.
-- **Conversation:** ordered messages with links to relevant project nodes and accepted changes. Conversation history is evidence, not automatically authoritative project state.
-- **Revision/change set:** a recorded mutation to one or more nodes, with provenance, reason and recoverable previous state.
-- **Context manifest:** exact document versions or excerpts selected for a model call, selection rationale, and estimated token use. Avoid unnecessarily persisting private prompt payloads.
-
-Consider stable node identifiers independent of filenames so renames do not destroy identity. Support standard Markdown links and investigate Obsidian-compatible wikilinks, aliases and frontmatter. Handle missing or ambiguous links explicitly. Never silently rewrite unsupported Markdown syntax.
+Identity mappings, document-free nodes, authored relationships, discussions and their provenance must survive an index rebuild. Keep IDs in the vault-local map. Reconnect ambiguous moves manually. Opening a plain Markdown vault stays non-destructive. Retain Markdown links, wikilinks, aliases and unfamiliar frontmatter. Surface missing or ambiguous targets for resolution. Never silently rewrite unsupported syntax.
 
 ## 6. Functional requirements
 
@@ -138,43 +135,56 @@ Consider stable node identifiers independent of filenames so renames do not dest
 
 ### 6.2 Graph and navigation
 
-- Display notes and relationships in an interactive graph. Open Markdown files, graph nodes, local links and backlinks in separate note tabs. Focus the existing tab for the same vault-relative path. Distinguish identical filenames in different folders.
-- Keep a graph tab open alongside note tabs. Preserve its zoom, pan, search, selected center and filters while switching tabs. Closing one tab leaves the others available. Clear tabs on vault change and protect active drafts.
-- Within the graph canvas, mouse-wheel and trackpad scrolling zoom around the pointer without scrolling the page. Provide zoom buttons, a percentage and Fit to restore the full view. Verify wheel input in the Windows desktop build.
-- Provide backlinks, local neighborhood views, search, zoom/pan and filtering by node type or relationship.
-- Highlight selected nodes and, later, the agent's actual active context. The graph should help navigation, not merely decorate the workspace.
-- Treat inferred relationships as suggestions until accepted; distinguish them from explicit links.
+- Make the graph an interactive work surface. Users can inspect relationships, select arbitrary nodes, focus a connected neighborhood, start a discussion, review a proposal and open the relevant artifact without losing their place.
+- Support **semantic zoom**. Compact views emphasize topology and short labels. At reading scale show cards with a relevant summary, status or progress. At detail scale expose Markdown and typed properties, with editing where supported. Provide an explicit expand action as an alternative to zooming.
+- Show relationship meaning and direction with labels and accessible descriptions. For example, distinguish “requires”, “depends on”, “constrains” and “contains”. Keep plain references, inferred suggestions and proposed changes visually distinguishable. Support backlinks, path and title search, and filtering by type or relationship.
+- Give each view its own placement, size, filters and level of detail. Link a node into another view without copying its data. Editing a canonical value refreshes every occurrence. Rearranging a view must never imply a new dependency or hierarchy.
+- Let users show or hide conversation overlays. From an artifact, open related discussions at the relevant message. From a discussion, return to the artifact, reviewed diff or affected revision. Hiding a discussion preserves all links.
+- Keep the graph open alongside document tabs. Select the existing tab by node ID after identity adoption. Show paths to disambiguate similar titles. Preserve search, pan, focus, filters and zoom across tab changes. Protect active drafts and clear tabs on vault switch.
+- Mouse-wheel and trackpad scrolling over the graph zoom around the pointer. Retain zoom buttons, percentage, pan and Fit. Verify physical input on Windows. Distinguish selected nodes from material actually included in a model call.
 
 ### 6.3 Networked conversations and single agent
 
-- Start a conversation in the vault or in the context of selected nodes. Resume previous conversations and navigate between linked conversations and documents.
-- Provide a single agent loop that can discover/read/search relevant files, propose changes, and execute approved operations through scoped tools.
-- Begin context assembly with the vault entry point, relevant folder contracts and explicitly selected nodes. Expand through links or search only when necessary; enforce token budgets.
-- Show actual context supplied to the model (including excerpts, truncation and sources), not a speculative explanation of hidden model reasoning.
-- Clearly distinguish a suggestion from an accepted decision. Do not promote model guesses into canonical project facts.
-- Record enough task state on disk that a fresh session can resume without relying on the previous chat window.
+- Let users choose a provider and model in **Settings → AI**. Start with OpenAI and allow additional hosted providers such as Anthropic (Claude) and xAI (Grok), plus a configurable local model server. Local models must work without a hosted account.
+- Show the active provider, model and destination before sending context. If the selected server is unavailable, explain the failure and let the user retry or change settings. Never silently switch from local to hosted inference.
+- Keep project files and conversation history usable when switching providers. Recheck the context budget and supported features for the newly selected model.
+- Give every conversation an immutable ID and a configurable scope. A scope change preserves the conversation, existing message addresses and earlier turns' context. Conversations are peers. Users may have multiple Global discussions.
+
+| Scope | Starting focus | Example |
+| --- | --- | --- |
+| **Global** | Project goals, current decisions and coordination across the vault | Assess whether a shorter show still meets the brief. |
+| **Selection** | One or more explicitly chosen nodes, even if disconnected | Compare an interview and an unrelated budget item. |
+| **Subgraph** | A connected group of nodes and their connecting relationships | Trace a recording through edits and dependent broadcast slots. |
+
+Scope determines attention. Every scope can discover permitted evidence elsewhere in the vault and flag implications outside its starting focus. Global never implies uploading the vault. A narrow scope never grants extra access or write authority. If a chosen network is disconnected, offer Selection or let the user review connecting paths.
+
+- Make each message addressable. Replying to an earlier message creates a new continuation alongside existing replies. Users can switch branches, cite a message and optionally promote it into a new or existing artifact. A reply branch leaves the project and its revision lineage unchanged. Promotion is a separate project change.
+- Associate conversations and nodes by what was discussed, referenced, created or modified. Link claims of creation or modification to applied changes. Retain the relevant message and branch position.
+- Use one logical agent to inspect, search and propose. Begin with vault entry files and applicable folder instructions. Inspect explicit selections and relevant edges. Expand only as needed within access and context limits. Report wider implications separately from proposed edits.
+- In the context inspector, distinguish **global** project guidance, **explicitly selected** inputs and **automatically discovered** sources. Show why each item was included, source revision, actual excerpt, truncation and omissions. Allow exclusions before sending. Show the actual material sent for a turn separately from the live preview. Never present inferred model reasoning as evidence.
+- Resume from saved message ancestry, cited evidence and up-to-date project state. Clearly identify outdated references and unaccepted suggestions.
 
 ### 6.4 Living documents and reviewable changes (core differentiator)
 
-- Display the latest accepted concept, requirements and decisions in their canonical documents. Do not create a new competing document for each revision.
-- When a conversation proposes a change, show the affected nodes and a before/after diff. On approval, update the existing documents and refresh the graph/editor.
-- Keep a per-note timeline and a vault-wide activity/changelog view; link change sets back to their originating conversation, task or user action when available.
-- Record timestamp, origin (human/agent/external where known), affected paths/node IDs, operation, reason (when supplied), and previous/new revision references. Do not invent a reason for external changes.
-- Group related edits into one logical change set. Support viewing old versions and restoring a prior version as a new recorded change. Deletions and renames must be reviewable and recoverable where history exists.
-- Proposed MVP policy: agent writes require explicit review and approval; ordinary human edits save normally and are captured in history. Detect stale proposals using base revision/hash checks and reject or rebase with review.
-- External edits should be attributed as external/unknown; the app cannot guarantee capture of changes made while it is closed. Define recovery and retention policies explicitly.
-- Preserve conversation evidence separately from current project state. Historical records must never override newer accepted state merely because retrieved text mentions an old decision.
+- Configure AI permissions per vault. Start with **mandatory approval for every AI project mutation**. Keep attention scope, permission to read or send material, and authority to change project data independent. Permissions can prohibit an operation even when its target is selected.
+- Require structured proposals for creating, editing, moving, organizing and removing nodes, documents, properties and relationships. Show a reviewable diff in place on affected cards, documents and edges. Separate direct edits from possible downstream effects.
+- Approve only the reviewed operations and versions. Reject without changing project state. Recheck permissions and base revisions before applying. A stale or revised proposal needs a fresh review. A human save continues to use the ordinary editor and automatic history.
+- Record related changes as one attributable, reversible changeset. Retain before and after revisions, operation, time, actor, originating manual action or conversation and message, approval and reason when available. Label external or unknown origins honestly. Preserve deletion and move evidence. Restore by recording a new change.
+- From a node or document timeline and vault Activity, navigate to the diff, affected revisions and originating discussion. From a message, trace the changes it caused. Historical evidence never supersedes current accepted values.
 
 ### 6.5 Initial UI
 
-A dockable or resizable workspace is a proposed direction; start with simple panels:
+Start with the existing graph, explorer, search, note tabs, context inspector, History and Activity. Add a conversation panel beside the active work and an in-place review mode. Docking and arbitrary panel arrangements can wait.
 
-- Vault explorer and search.
-- Markdown document editor/preview and graph view.
-- Agent conversation panel scoped to the current vault or selected node.
-- Context inspector, pending change review and history panel.
+| Surface | Required behavior |
+| --- | --- |
+| Graph and cards | Select items independently of layout. Show typed edges, summaries and type-specific fields. Expand a card or open its document. Expose related discussions, history and proposed changes. |
+| Conversation | Show scope and its targets, active reply path, model and destination. Switch focus or branch without losing the current view. Cite sources, promote messages and jump to affected items. |
+| Context inspector | Group sources by origin and mark which are outside the focus. Distinguish the planned request, the actual sent context and excluded items. |
+| Review | Mark additions with +, removals with − and modifications with old and new values. Pair color with text or symbols. Show document hunks, property values, edge endpoints and direction, and move paths. Allow approve, reject or request revision. Disable apply on blocked or stale work. |
+| History and Activity | Trace either direction between an artifact, a changeset and its originating message or manual action. Preview the effect of restoring before confirmation. |
 
-The key interaction is conversation alongside the living document: a user can discuss a change, inspect a proposed diff, accept it, and see the same document and its graph relationships update immediately.
+A text-only list or tab must offer the same navigation and approval actions as the canvas. The [delivery sequence](#9-milestones-and-initial-acceptance-criteria) distinguishes the first working flow from later interaction refinements.
 
 ## 7. Non-functional requirements
 
@@ -210,24 +220,35 @@ Measure context size, retrieval accuracy, resume success, review effort, stale-d
 | M1 — Vault foundation | Open a local vault, edit Markdown, detect external edits, resolve links, restart without loss |
 | M2 — Visual workspace | Rebuild the index from files, zoom and pan the graph, open notes and backlinks in tabs, and return to the preserved graph view |
 | M3 — Living history | Make a change, view note and vault history, inspect diff, restore prior content, detect stale write |
-| M4 — Single agent | One conversation can inspect scoped context, propose a linked document update, obtain approval and apply a recorded change set |
-| M5 — Dogfood | Use Kaleidos to inspect and manage its own development knowledge; document actual ICM benefits and limitations |
+| M4 — Single agent | Inspect bounded context, discuss a linked artifact, approve an in-place update and trace the shared result back to its message. A fresh conversation sees the accepted revision. |
+| M5 — Dogfood | Use Kaleidos to manage its own development knowledge and evaluate ICM. Verify that the same model also handles a non-software project. |
 
-MVP demonstration: create a vault for a project, discuss its concept, link a research note, approve a revised requirement, inspect the updated requirement in place, see the change in history, and start a fresh conversation that correctly uses the new requirement rather than the old one. Demonstrate without multi-agent orchestration.
+### Delivery sequence
 
-Not initial scope: cloud sync, real-time multiuser collaboration, mobile apps, a marketplace, autonomous background agents, arbitrary code execution, mandatory embeddings/vector databases, or full Obsidian plugin compatibility. Revisit after the core experience works.
+The milestones retain their original intent. These are proposed increments within and beyond M4. The [transition plan](ARCHITECTURE.md#from-the-current-build) describes today's implementation and the migration boundary.
+
+1. **Foundation before durable conversation links.** Establish persistent vault and node IDs, one owner per fact, typed edges, revision references and a minimal card projection. Carry existing Markdown, paths, links and history forward safely. Specify the three independent policy checks before adding remote calls.
+2. **First connected flow.** Add the selected provider behind an adapter, one resumable conversation type, addressable replies, simple branching, three scope selectors and an inspectable context manifest. Start with a manually chosen connected subgraph. Show linked discussions on demand. Preserve message addresses for promotion.
+3. **First reviewed change.** Implement the common operation model with one linked document update at a time, including promotion of a message into that document. Display the diff and its implications, require approval, detect stale bases, and record provenance through restore. Show the new value across views and conversations. Deny unsupported mutations explicitly.
+4. **Incremental expansion.** Extend the same review and recovery path to properties, relationships, moves and multi-artifact changes. Deepen semantic zoom, inline editing, discovery and saved views. Use real projects to prioritize type-specific cards and additional providers.
+
+**Can wait:** a full branch explorer, project forks and merges, alternative revision workspaces, automatic subgraph clustering, advanced layout tools, fine-grained unattended writes, plugins, multiplayer editing and optional cloud offload. Preserve identities and revision links now so those choices stay possible. No multi-agent platform or graph database is required.
+
+[Walk through the radio example](ARCHITECTURE.md#acceptance-walkthrough) to test the intended behavior. For the initial demonstration, discuss a project brief, link research, approve an updated requirement, inspect its history, and verify a fresh discussion uses that revision.
 
 ## 10. Open questions for the project owner
 
-These do not prevent M0; resolve before implementing the affected features.
+**Resolved.** [Decision 0006](knowledge/decisions/0006-shared-project-model.md) settles conversation structure and vault-level AI permissions. [Decision 0004](knowledge/decisions/0004-note-history.md) covers automatic history and [decision 0005](knowledge/decisions/0005-first-model-provider.md) covers selectable providers. The product is general purpose. Software development is an early use case.
 
-1. **Conversation topology:** Should conversations be conventional threads linked to notes, or should individual messages and branching conversations themselves be first-class graph nodes? Proposed default: threads linked to notes, with message-level provenance.
-2. **Change policy:** Should agent edits always require approval, or should low-risk edits apply immediately with undo? Proposed default: review all agent writes initially.
-3. **Obsidian compatibility:** Should existing Obsidian vaults open directly with round-trip compatibility, or is Markdown portability sufficient for v1? Proposed default: non-destructive opening of common Markdown/wikilinks, no plugin compatibility promise.
-4. **History expectations:** Should history be automatic and app-native even without Git? How granular should human editing history be? Proposed default: logical change sets and note-level revisions, independent of Git.
-5. **Model access:** Which provider or coding agent should be used first? Bring-your-own API key, local models, or both? Proposed default: one provider behind an adapter, with BYOK and no required account backend.
-6. **Audience:** Is the first target general knowledge projects, software development, or both? Proposed default: desktop, single-user, general project model with software development as the initial dogfood case.
-7. **Vault boundaries:** Should projects link across vaults or contain subprojects? Proposed default: isolation first, explicit links inside one vault.
+| Resolve before | Remaining decision | Working proposal |
+| --- | --- | --- |
+| Structured facts | Where should property definitions and authored edges live? Which existing vault formats must round-trip? | Keep identity storage separate. Test property mappings against unfamiliar metadata before enabling edits. |
+| Conversation persistence | How much message and request evidence should survive, and how do redaction or deletion affect provenance? | Keep durable message references and source revisions. Avoid duplicate sensitive payloads. Make unavailable evidence explicit. |
+| Subgraph expansion | Which edge types, directions and limits define suggested boundaries? Should the focus track later graph edits? | Start with explicit connected membership, review additions, and capture a per-turn snapshot. |
+| Rich card editing | Which fields can be edited directly, how are custom types described, and when should detail appear? | Begin with a generic card and document editor. Test larger fixtures before choosing a renderer or zoom thresholds. |
+| Broader write authority | Which operations could ever be delegated, and what limits, expiry and audit are needed? | Require approval for all AI changes initially. Deny operations outside the vault policy. |
+| Multi-item changes | How should users resolve partially applied changes or choose subsets with dependencies? | Start with single-target commits. Show partial outcomes and recovery before enabling batches. |
+| Cross-vault references | How should references between projects be authorized? | Keep vaults isolated. Every scope operates within the active vault. |
 
 ## 11. Maintaining this brief
 
