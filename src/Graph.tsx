@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 type Index = {
+  identities?: Record<string, string>;
+  disconnected?: number;
+  identity_error?: boolean;
   nodes: string[];
   edges: [string, string][];
   skipped: number;
@@ -13,7 +16,7 @@ type Props = {
   current: string;
   backlinks: boolean;
   busy: boolean;
-  open: (path: string) => void;
+  open: (path: string, nodeId?: string) => void;
   close: () => void;
 };
 
@@ -54,14 +57,17 @@ export function Graph({ session, current, backlinks, busy, open, close }: Props)
     </div>
     {error ? <p role="alert">{error}</p> : !index ? <p role="status">Reading local notes…</p> : <>
       <p className="graph-summary">Snapshot · {index.nodes.length} notes · {index.edges.length} links
+        {index.identities && Object.keys(index.identities).length > 0 && ` · ${Object.keys(index.identities).length} with IDs`}
         {index.unresolved > 0 && ` · ${index.unresolved} unresolved`}
         {index.skipped > 0 && ` · ${index.skipped} skipped`}</p>
+      {index.identity_error && <p role="alert">Node IDs unavailable. Check .kaleidos/identity.json.</p>}
+      {!!index.disconnected && <p role="alert">{index.disconnected} disconnected. Open the moved note and choose Node ID.</p>}
       {backlinks ? <div className="backlinks">
         <h2>Links to {current}</h2>
         {!index.nodes.includes(current) ? <p>This note is unavailable.</p>
           : !sources?.length ? <p>No other notes link here.</p>
           : sources.map(path => <button className="entry" key={path} disabled={busy}
-              onClick={() => open(path)}>↗ {path}</button>)}
+              onClick={() => open(path, index.identities?.[path])}>↗ {path}</button>)}
       </div> : index.nodes.length ?
         <MapView index={index} current={current} busy={busy} open={open} /> :
         <p>No readable Markdown notes in this vault.</p>}
@@ -197,13 +203,13 @@ function MapView({ index, current, open, busy }: Pick<Props, "current" | "open" 
         {Array.from(points, ([path, point]) => {
           const label = path.split("/").pop()!.slice(0, -3);
           const selected = path === current;
-          return <g key={path} role="button" aria-label={path} tabIndex={busy ? -1 : 0}
+          return <g key={index.identities?.[path] ?? path} role="button" aria-label={path} tabIndex={busy ? -1 : 0}
             aria-current={selected || undefined} transform={`translate(${point.x} ${point.y})`}
-            onClick={() => !busy && open(path)}
+            onClick={() => !busy && open(path, index.identities?.[path])}
             onKeyDown={e => {
-              if (!busy && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(path); }
+              if (!busy && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(path, index.identities?.[path]); }
             }}>
-            <title>{path}</title>
+            <title>{index.identities?.[path] ? path + " · " + index.identities[path] : path}</title>
             <circle r={selected ? 14 : 10} />
             <text textAnchor="middle" y="31">{label.length > 17 ? label.slice(0, 16) + "…" : label}</text>
           </g>;

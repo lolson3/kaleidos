@@ -46,6 +46,310 @@ const listing = {
   entries: [{ name: "Notes", folder: true }, { name: "Welcome.md", folder: false }],
 };
 
+it("assigns a node ID only on request and keeps the source untouched", async () => {
+  const status = { vault: null, revision: null, current: null, unresolved: [], evidence: "key" };
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing).mockResolvedValueOnce("Welcome")
+    .mockResolvedValueOnce(status).mockResolvedValueOnce({ ...status, vault: "project", current: "stable" });
+  render(<App />);
+  await click("Open vault");
+  await click("Welcome.md");
+  await click("Node ID");
+  await screen.findByRole("button", { name: "Assign new ID" });
+  const args = { session: 1, path: "Welcome.md", original: "Welcome" };
+  expect(command).toHaveBeenLastCalledWith("node_identity", { ...args, assignment: null });
+  await click("Assign new ID");
+  await screen.findByText("stable");
+  expect(command).toHaveBeenLastCalledWith("node_identity", { ...args,
+    assignment: { revision: null, evidence: "key", reconnect: null } });
+  await click("Done");
+  await screen.findByText("Welcome");
+});
+
+it("requires confirmation before reconnecting an earlier ID", async () => {
+  const status = { vault: "project", revision: "v1", current: null, evidence: "key",
+    unresolved: [{ path: "Old.md", id: "stable", evidence: "key" }] };
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing).mockResolvedValueOnce("Welcome")
+    .mockResolvedValueOnce(status).mockResolvedValueOnce({ ...status, current: "stable", unresolved: [] });
+  render(<App />);
+  await click("Open vault");
+  await click("Welcome.md");
+  await click("Node ID");
+  fireEvent.click(await screen.findByRole("button", { name: /Reconnect Old.md/ }));
+  expect(screen.queryByText("Assign new ID")).toBeNull();
+  expect(command).toHaveBeenCalledTimes(4);
+  await click("Confirm reconnection");
+  await screen.findByText(/Future saves/);
+  expect(command).toHaveBeenLastCalledWith("node_identity", { session: 1, path: "Welcome.md",
+    original: "Welcome", assignment: { revision: "v1", evidence: "key", reconnect: "stable" } });
+});
+
+it("keeps a selected tab through assignment, a move and explicit reconnection", async () => {
+  const before = { current: null, vault: null, revision: null, evidence: "file", unresolved: [] };
+  const assigned = { ...before, current: "node1", vault: "project", revision: "rev" };
+  const moved = { ...assigned, current: null,
+    unresolved: [{ path: "Welcome.md", id: "node1", evidence: "file" }] };
+  const empty = { sources: [], payload: "[]", bytes: 2, budget: 16384 };
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing).mockResolvedValueOnce("Welcome")
+    .mockResolvedValueOnce(empty).mockResolvedValueOnce(before).mockResolvedValueOnce(assigned)
+    .mockResolvedValueOnce([{ name: "Moved.md", folder: false }]).mockResolvedValueOnce("Welcome")
+    .mockResolvedValueOnce(moved).mockResolvedValueOnce(assigned).mockResolvedValueOnce(empty);
+  render(<App />);
+  await click("Open vault");
+  await click("Welcome.md");
+  await click("Context inspector");
+  await screen.findByText(/No entry files/);
+  await click("Done");
+  await click("Node ID");
+  await click("Assign new ID");
+  await screen.findByText(/Future saves/);
+  await click("Done");
+  await click("Notes");
+  await click("Moved.md");
+  await click("Node ID");
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  fireEvent.click(await screen.findByRole("button", { name: /Reconnect Welcome.md/ }));
+  await click("Confirm reconnection");
+  await screen.findByText(/Future saves/);
+  expect(screen.getAllByRole("tab")).toHaveLength(1);
+  expect(screen.getByRole("tab", { name: "Notes/Moved.md", selected: true })).toBeTruthy();
+  await click("Context inspector");
+  await screen.findByText(/No entry files/);
+  expect((screen.getByRole("checkbox", { name: "Notes/Moved.md" }) as HTMLInputElement).checked).toBe(true);
+  expect(command).toHaveBeenLastCalledWith("preview_context", {
+    session: 1, selected: [{ node_id: "node1" }], excluded: [], budget: 16384,
+  });
+  command.mockResolvedValueOnce({ folders: ["Notes"], entries: [], name: "Final.md", node_id: "node1", text: "Final" });
+  selectTab("Notes/Moved.md");
+  await screen.findByText("Final");
+  expect(command).toHaveBeenLastCalledWith("follow_link", {
+    session: 1, folders: ["Notes"], target: "/Notes/Moved.md", wiki: false, nodeId: "node1",
+  });
+  expect(screen.getByRole("tab", { name: "Notes/Final.md", selected: true })).toBeTruthy();
+  await click("Close Notes/Final.md");
+  command.mockResolvedValueOnce(empty);
+  await click("Context inspector");
+  await screen.findByText(/No entry files/);
+  expect(command).toHaveBeenLastCalledWith("preview_context", {
+    session: 1, selected: [], excluded: [], budget: 16384,
+  });
+});
+
+it("guards a tracked draft during polling and sends no existing ID for Save a copy", async () => {
+  vi.useFakeTimers();
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce({ text: "Original", node_id: "tracked" });
+  await act(async () => { render(<App />); });
+  await press("Open vault");
+  await press("Welcome.md");
+  await press("Edit");
+  typeInto("Markdown source", "Draft");
+  command.mockResolvedValueOnce(listing.entries).mockRejectedValueOnce("Disconnected");
+  await poll();
+  expect(command).toHaveBeenLastCalledWith("read_note", {
+    session: 1, folders: [], name: "Welcome.md", nodeId: "tracked",
+  });
+  command.mockRejectedValueOnce("Disconnected");
+  await press("Save");
+  expect(command).toHaveBeenLastCalledWith("save_note", {
+    session: 1, folders: [], name: "Welcome.md", nodeId: "tracked", text: "Draft", original: "Original",
+  });
+  expect(screen.getByDisplayValue("Draft")).toBeTruthy();
+  await press("Save a copy");
+  typeInto("Note name", "Copy");
+  command.mockResolvedValueOnce(true);
+  await press("Save");
+  expect(command).toHaveBeenLastCalledWith("save_note", {
+    session: 1, folders: [], name: "Copy.md", text: "Draft", original: null,
+  });
+});
+
+it("keeps a replacement separate from the disconnected tab and selection", async () => {
+  const empty = { sources: [], payload: "[]", bytes: 2, budget: 16384 };
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce({ text: "First", node_id: "old-node" })
+    .mockResolvedValueOnce(empty).mockResolvedValueOnce("Replacement")
+    .mockRejectedValueOnce("Node disconnected. Reconnect it.").mockRejectedValueOnce("Node disconnected.");
+  render(<App />);
+  await click("Open vault");
+  await click("Welcome.md");
+  await click("Context inspector");
+  await screen.findByText(/No entry files/);
+  await click("Done");
+  await click("Welcome.md");
+  await screen.findByText("Replacement");
+  selectTab("Welcome.md · old-node");
+  await screen.findByText(/Node disconnected/);
+  expect(screen.getByRole("tab", { name: "Welcome.md · file", selected: true })).toBeTruthy();
+  await click("Context inspector");
+  await screen.findByText("Node disconnected.");
+  expect(command).toHaveBeenLastCalledWith("preview_context", {
+    session: 1, selected: [{ node_id: "old-node" }], excluded: [], budget: 16384,
+  });
+  expect((screen.getByRole("checkbox", { name: "Welcome.md · file" }) as HTMLInputElement).checked).toBe(false);
+});
+
+function contextPreview(text: string, excluded = false) {
+  const excerpt = { path: "Welcome.md", text, truncated: true };
+  const entry = { path: "AGENTS.md", text: "Entry point", truncated: false };
+  const payload = JSON.stringify(excluded ? [excerpt] : [entry, excerpt]);
+  return { bytes: payload.length, budget: 16384, payload, sources: [
+    { path: entry.path, reason: "Vault entry", omitted: excluded ? "Excluded" : null, excerpt: excluded ? null : entry },
+    { path: excerpt.path, reason: "Selected note", omitted: null, excerpt },
+  ] };
+}
+
+it("previews literal excerpts, excludes suggested files and reloads selected context", async () => {
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing).mockResolvedValueOnce("Welcome")
+    .mockResolvedValueOnce(contextPreview("<b>literal</b>"))
+    .mockResolvedValueOnce(contextPreview("Filtered", true))
+    .mockResolvedValueOnce(contextPreview("Refreshed", true))
+    .mockResolvedValueOnce({ ...contextPreview("Smaller", true), budget: 1024 });
+  render(<App />);
+  await click("Open vault");
+  await click("Welcome.md");
+  await click("Context inspector");
+  await screen.findByText("<b>literal</b>");
+  expect(screen.getByText(/Truncated/)).toBeTruthy();
+  expect(command).toHaveBeenLastCalledWith("preview_context", {
+    session: 1, selected: ["Welcome.md"], excluded: [], budget: 16384,
+  });
+  await click("Exclude");
+  await screen.findByText("Filtered");
+  expect(screen.queryByText("Entry point")).toBeNull();
+  await click("Refresh preview");
+  await screen.findByText("Refreshed");
+  fireEvent.click(screen.getByText("Exact context JSON"));
+  expect(screen.getByText(contextPreview("Refreshed",true).payload)).toBeTruthy();
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "1024" } });
+  await screen.findByText("Smaller");
+  expect(command).toHaveBeenLastCalledWith("preview_context", {
+    session: 1, selected: ["Welcome.md"], excluded: ["AGENTS.md"], budget: 1024,
+  });
+  await click("Done");
+  await click("Edit");
+  expect(screen.getByRole("button", { name: "Context inspector" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("drops an old preview after switching vaults and resets the selected notes", async () => {
+  let finish!: (value: unknown) => void;
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing).mockResolvedValueOnce("Welcome")
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ session: 2, name: "Second", entries: [] })
+    .mockResolvedValueOnce({ sources: [], bytes: 2, budget: 16384, payload: "[]" });
+  render(<App />);
+  await click("Open vault");
+  await click("Welcome.md");
+  await click("Context inspector");
+  await screen.findByText(/Reading selected/);
+  await click("Switch vault");
+  await screen.findByText(/No folders/);
+  await click("Context inspector");
+  await act(async () => { finish(contextPreview("Old private excerpt")); });
+  expect(screen.queryByText("Old private excerpt")).toBeNull();
+  expect(command).toHaveBeenLastCalledWith("preview_context", {
+    session: 2, selected: [], excluded: [], budget: 16384,
+  });
+});
+
+it("keeps a suggested entry file's checkbox consistent with its exclusion", async () => {
+  const root = { ...listing, entries: [{ name: "AGENTS.md", folder: false }] };
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(root).mockResolvedValueOnce("Entry point")
+    .mockResolvedValueOnce(contextPreview("Context"))
+    .mockResolvedValueOnce(contextPreview("Context", true))
+    .mockResolvedValueOnce(contextPreview("Context"));
+  render(<App />);
+  await click("Open vault");
+  await click("AGENTS.md");
+  await click("Context inspector");
+  await click("Exclude");
+  await screen.findByRole("button", { name: "Include" });
+  const entry = screen.getByRole("checkbox", { name: "AGENTS.md" }) as HTMLInputElement;
+  expect(entry.checked).toBe(false);
+  fireEvent.click(entry);
+  await screen.findByText("Entry point");
+  expect(entry.checked).toBe(true);
+  expect(command).toHaveBeenLastCalledWith("preview_context", {
+    session: 1, selected: [], excluded: [], budget: 16384,
+  });
+});
+
+const edit = {
+  operation: "Edit", origin: "Human",
+  path: "Welcome.md", id: "change1", before: "old", after: "new", timestamp: 1760000000000,
+  gap: false, pending: false, restored_from: null,
+};
+const versions = {
+  before: "Original note", after: "Current note", current: "new",
+  diff: "@@ -1 +1 @@\n-Original note\n+Current note\n",
+};
+
+async function reviewNote() {
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce("Current note")
+    .mockResolvedValueOnce({ records: [edit], damaged: 0 })
+    .mockResolvedValueOnce(versions);
+  render(<App />);
+  await click("Open vault");
+  await click("Welcome.md");
+  await click("History");
+  fireEvent.click(await screen.findByText("Edit · Welcome.md"));
+  await screen.findByLabelText("Line differences");
+}
+
+it("reviews a note diff and requires confirmation to append a restore", async () => {
+  await reviewNote();
+  expect(command).toHaveBeenCalledWith("list_history", { session: 1, path: "Welcome.md" });
+  expect(screen.getByText("-Original note").className).toBe("removed");
+  expect(screen.getByText("+Current note").className).toBe("added");
+  await click("After");
+  expect(screen.getByText("This version is on disk.")).toBeTruthy();
+  await click("Before");
+  expect(screen.getByText("Original note")).toBeTruthy();
+  await click("Restore this version");
+  await click("Cancel");
+  expect(command.mock.calls.some(([name]) => name === "restore_revision")).toBe(false);
+  command.mockResolvedValueOnce(true).mockResolvedValueOnce({
+    records: [{ ...edit, id: "change2", operation: "Restore", restored_from: edit.id }, edit], damaged: 0,
+  });
+  await click("Restore this version");
+  await click("Confirm restore");
+  expect(command).toHaveBeenCalledWith("restore_revision", {
+    session: 1, request: { id: "change1", path: "Welcome.md", pending: false, snapshot: "old", expected: "new" },
+  });
+  await screen.findByText("Restore · Welcome.md");
+  await click("Done");
+  expect(screen.getByText("Original note")).toBeTruthy();
+});
+
+it("keeps the note intact when the restore becomes stale", async () => {
+  await reviewNote();
+  command.mockRejectedValueOnce("File changed since review");
+  await click("Before");
+  await click("Restore this version");
+  await click("Confirm restore");
+  await screen.findByText("File changed since review");
+  expect(screen.getByRole("button", { name: "Restore this version" }).hasAttribute("disabled")).toBe(true);
+  await click("Done");
+  expect(screen.getByText("Current note")).toBeTruthy();
+});
+
+it("shows vault activity, interrupted saves and missing files without auto-restoring", async () => {
+  command.mockResolvedValueOnce("1.0.0").mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce({ records: [{ ...edit, pending: true }, { ...edit, id: "older", path: "Notes/A.md", gap: true }], damaged: 1 })
+    .mockResolvedValueOnce({ ...versions, current: null });
+  render(<App />);
+  await click("Open vault");
+  await click("Activity");
+  await screen.findByText(/Publication unconfirmed/);
+  expect(command).toHaveBeenLastCalledWith("list_history", { session: 1, path: null });
+  expect(screen.getByText(/External or unknown/)).toBeTruthy();
+  expect(screen.getByText(/Unreadable history/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Edit · Welcome.md"));
+  await screen.findByText(/may never have reached disk/);
+  await screen.findByText(/recreate it/);
+  expect(command).toHaveBeenLastCalledWith("read_revision", { session: 1, id: edit.id, pending: true });
+});
+
 const snapshot = {
   nodes: ["Welcome.md", "Notes/Plan.md", "Next.md", "Isolated.md"],
   edges: [["Notes/Plan.md", "Welcome.md"], ["Welcome.md", "Next.md"]],
