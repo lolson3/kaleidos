@@ -142,7 +142,7 @@ impl Binding {
 }
 
 // Serialize cooperating writers across windows. The OS releases this lock on exit.
-fn lock(meta: &Dir) -> Result<std::fs::File> {
+pub(super) fn lock(meta: &Dir) -> Result<std::fs::File> {
     let name = "identity.lock";
     if meta.symlink_metadata(name).is_ok() {
         inspect(meta, name)?;
@@ -155,7 +155,7 @@ fn lock(meta: &Dir) -> Result<std::fs::File> {
         .map_err(|_| INVALID)?
         .into_std();
     file.try_lock()
-        .map_err(|_| "Another window is updating node IDs. Try again.")?;
+        .map_err(|_| "Another window is updating vault metadata. Try again.")?;
     Ok(file)
 }
 
