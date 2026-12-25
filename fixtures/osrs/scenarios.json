@@ -1,0 +1,295 @@
+{
+  "source": "Synthetic test fixtures only. No conversation has occurred. No proposal has been applied to the account.",
+  "scopes": [
+    {
+      "id": "overview",
+      "kind": "global",
+      "focus": [
+        "account",
+        "goals",
+        "road"
+      ],
+      "prompt": "What should come first if attention and liquid GP are limited? Preserve the combat holds and check first-99 eligibility.",
+      "discover": [
+        "first",
+        "combat",
+        "gp",
+        "fund"
+      ]
+    },
+    {
+      "id": "compare",
+      "kind": "selection",
+      "focus": [
+        "mine",
+        "sail"
+      ],
+      "prompt": "Compare remaining time and likely effort without equating XP across skills. Which unknowns could change the recommendation?",
+      "discover": [
+        "lead",
+        "ship"
+      ]
+    },
+    {
+      "id": "crystal-plan",
+      "kind": "subgraph",
+      "focus": [
+        "agility",
+        "choice",
+        "mixed",
+        "prifOnly",
+        "prif",
+        "craft",
+        "alchemy",
+        "shards",
+        "crystal",
+        "batch",
+        "staves"
+      ],
+      "prompt": "Which course route funds the crystal plan while covering alchemy? Keep shard and timing alternatives exclusive.",
+      "discover": [
+        "gp",
+        "inferno",
+        "fortis"
+      ]
+    },
+    {
+      "id": "mining-plan",
+      "kind": "subgraph",
+      "focus": [
+        "mine",
+        "mineGear",
+        "stars",
+        "dust",
+        "signet",
+        "iron",
+        "minerals",
+        "gloves",
+        "lead"
+      ],
+      "prompt": "Minimize unlock grinding. Which gains are still ahead, and how would each change lead hours?",
+      "discover": [
+        "agility",
+        "shards"
+      ]
+    },
+    {
+      "id": "rumours",
+      "kind": "subgraph",
+      "focus": [
+        "hunt",
+        "rumours",
+        "blocks",
+        "hunterGear",
+        "rewards",
+        "kit",
+        "outfit",
+        "whistle"
+      ],
+      "prompt": "Which block and reward decisions can be resolved by measuring a short Rumours session?",
+      "discover": [
+        "base",
+        "road"
+      ]
+    },
+    {
+      "id": "lead-review",
+      "kind": "selection",
+      "focus": [
+        "lead"
+      ],
+      "prompt": "How sensitive is this finish to measured XP per hour and prior-stage XP?",
+      "discover": [
+        "leadReview",
+        "iron",
+        "stars"
+      ]
+    },
+    {
+      "id": "shard-review",
+      "kind": "selection",
+      "focus": [
+        "shards"
+      ],
+      "prompt": "How many shards would make switching at 90 reasonable? Ask for banked stock before selecting a route.",
+      "discover": [
+        "choice",
+        "crystal",
+        "agility"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": 1,
+      "state": "native",
+      "test": "Open the overview, follow Skill Progression → Mining → Lead Mining. Check incoming and outgoing cards."
+    },
+    {
+      "id": 2,
+      "state": "partial",
+      "test": "Open Mining and Sailing, select both in Context inspector. Start the compare scope when conversation persistence ships."
+    },
+    {
+      "id": 3,
+      "state": "fixture",
+      "test": "Load crystal-plan as one connected focus. Preserve the named edges and their meanings."
+    },
+    {
+      "id": 4,
+      "state": "fixture",
+      "test": "Discover GP and PvM implications outside crystal-plan. Review exclusions before including a note."
+    },
+    {
+      "id": 5,
+      "state": "fixture",
+      "test": "Preview both route patches on the same base. Reject one. Its yield must not enter the selected balance."
+    },
+    {
+      "id": 6,
+      "state": "fixture",
+      "test": "Update Mining XP. Verify remaining XP, baseline-relative percentage and lead time after future XP."
+    },
+    {
+      "id": 7,
+      "state": "fixture",
+      "test": "Increase Stardust. The goal stays fixed and the gap cannot fall below zero."
+    },
+    {
+      "id": 8,
+      "state": "partial",
+      "test": "Compare the two Agility strategies without altering choice. Check the ledger's conditional gaps."
+    },
+    {
+      "id": 9,
+      "state": "partial",
+      "test": "Reorder the roadmap in an edit. Confirm no new prerequisite edges and the same aggregate hours."
+    },
+    {
+      "id": 10,
+      "state": "fixture",
+      "test": "Open a synthetic proposal. Reject without a write. Approve a fresh proposal once, verify provenance and undo by appending an inverse. Manual comparison is available in History."
+    },
+    {
+      "id": 11,
+      "state": "partial",
+      "test": "Use the offline canvas to expand a category and inspect aggregated crossings. Native graph shows individual edges only."
+    },
+    {
+      "id": 12,
+      "state": "native",
+      "test": "Inspect a node, open its document, return to Graph. Compare heading, path, frontmatter and ID."
+    },
+    {
+      "id": 13,
+      "state": "partial",
+      "test": "Export the full seed or a scope from Canvas.html. Confirm boundary references are labeled. Native live export remains pending."
+    },
+    {
+      "id": 14,
+      "state": "partial",
+      "test": "Reopen the vault and rebuild. Check IDs, history and relationship direction. The saved layout is a separate fixture, not native state."
+    }
+  ],
+  "proposals": [
+    {
+      "id": "route",
+      "scope": "crystal-plan",
+      "field": "choice.selection",
+      "before": null,
+      "after": "prifOnly",
+      "alternative": "mixed",
+      "given": {
+        "shards.balance": 200,
+        "shards.other_gains": 0
+      },
+      "expect": {
+        "shards.projected_balance": 2247,
+        "shards.shortfall": 53
+      },
+      "alternativeExpect": {
+        "shards.projected_balance": 1426,
+        "shards.shortfall": 874
+      }
+    },
+    {
+      "id": "xp",
+      "scope": "mining-plan",
+      "field": "mine.current_xp",
+      "before": 2952313,
+      "after": 3052313,
+      "given": {
+        "stars.future_xp": 50000,
+        "iron.future_xp": 214940
+      },
+      "expect": {
+        "mine.remaining_xp": 3464940,
+        "mine.progress_pct": 2.8051,
+        "lead.applicable_xp": 3200000,
+        "lead.forecast_hours": 40
+      }
+    },
+    {
+      "id": "dust",
+      "scope": "mining-plan",
+      "field": "dust.balance",
+      "before": 280,
+      "after": 1280,
+      "expect": {
+        "dust.remaining": 1720
+      },
+      "alternative": 3280,
+      "alternativeExpect": {
+        "dust.remaining": 0
+      }
+    },
+    {
+      "id": "order",
+      "scope": "overview",
+      "field": "road.order",
+      "before": [
+        [
+          "agility",
+          "craft"
+        ],
+        [
+          "sail"
+        ],
+        [
+          "hunt"
+        ],
+        [
+          "mine"
+        ]
+      ],
+      "after": [
+        [
+          "mine"
+        ],
+        [
+          "agility",
+          "craft"
+        ],
+        [
+          "sail"
+        ],
+        [
+          "hunt"
+        ]
+      ],
+      "expect": {
+        "road.mixed_hours": [
+          152.2,
+          162.2
+        ]
+      }
+    }
+  ],
+  "review": {
+    "status": "proposed",
+    "approve": "Check the target ID, expected prior field and document revision, render a diff, require approval and append a changeset linked to the synthetic scope.",
+    "reject": "No change to project state.",
+    "undo": "Append inverse after rechecking the accepted revision.",
+    "stale": "Block and regenerate the diff if the prior value or revision changed."
+  }
+}

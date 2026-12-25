@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Account atlas · Planning snapshot</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#173c35;background:#f4f3ec;font:15px/1.55 system-ui,sans-serif}
+header{background:#103f39;color:#fffdf4;padding:22px max(4vw,18px)}
+h1,h2,h3,p{margin:0 0 .55rem}
+h1,h2{font:normal clamp(28px,3vw,44px)/1.12 Georgia,serif}
+h3{font-size:17px;margin-top:24px}
+small,.tag{font:600 11px/1.5 system-ui;letter-spacing:.1em;text-transform:uppercase}
+header small{color:#e6c78a}
+header p{color:#cedfd4;font-size:14px}
+nav,.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+main{padding:22px max(4vw,18px) 60px;max-width:1600px;margin:auto}
+button,select,input{font:inherit;color:inherit;background:#fffef9;border:1px solid #cbd5cb;padding:7px 12px;border-radius:8px;max-width:100%}
+button,summary,select{cursor:pointer}
+button:hover,button:focus-visible{border-color:#167565;background:#e4f2e9}
+button.primary{background:#116559;color:white;border-color:#317c70}
+header button,header select{background:#21544d;color:white;border-color:#59817a}
+header button:hover,header button:focus-visible{background:#347068}
+#focus{margin-top:20px;background:#fffef9;border-radius:16px;border-top:4px solid #af7239;padding:22px}
+#focus>p{max-width:85ch}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:14px}
+.card{display:flex;align-items:start;flex-direction:column;text-align:left;border-radius:14px;padding:18px;gap:9px;overflow-wrap:anywhere}
+.card b{font:normal 23px Georgia,serif}
+.card small,.tag{color:#91602c}
+.card span{color:#48625c;font-size:14px}
+.card em{margin-top:auto;font-size:13px;font-style:normal;font-weight:600;color:#146756}
+details{padding:10px 0;border-top:1px solid #d8e0da}
+summary{font-weight:600}
+pre{font:14px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#relations button{font-size:14px;text-align:left;margin:3px}
+#trail button{background:transparent;border:0;padding:3px 6px}
+input{flex:1;min-width:140px}
+#scope{max-width:240px}
+#focus .bar{margin-bottom:12px}
+</style>
+<header>
+<small>Planning atlas · Seed snapshot</small>
+<h1>OSRS Account Progression</h1>
+<p>Historical estimates only. This offline snapshot does not read later vault edits. Null means unknown.</p>
+<nav><button id="home">Account</button><select id="scope" aria-label="Example scope"><option value="">Discussion scopes</option></select>
+<button id="part">Export this view</button><button id="full">Export full seed</button></nav>
+</header>
+<main>
+<div class="bar"><nav id="trail"></nav><input type="search" id="search" aria-label="Find a node" placeholder="Find a node…"></div>
+<section id="focus"></section>
+<h3 id="caption"></h3><div id="grid"></div>
+<section id="relations"></section>
+</main>
+<script>
+const packet = /*SEED*/;
+const {nodes,edges,references,cases,calculations}=packet;
+const keys=Object.keys(nodes), byId=new Map(keys.map(k=>[nodes[k].id,k]));
+const authored=edges.map(e=>[byId.get(e.from),e.predicate,byId.get(e.to)]);
+const links=[...authored,...references];
+const $=id=>document.getElementById(id);
+function add(parent,tag,text,cls){
+  const el=document.createElement(tag);
+  if(text!==undefined)el.textContent=text;
+  if(cls)el.className=cls;
+  parent.append(el);return el;
+}
+function go(parent,key,label){
+  const b=add(parent,'button',label);
+  b.onclick=()=>{location.hash=key;draw();window.scrollTo(0,0)};
+  return b;
+}
+function lineage(key){
+  const a=[];while(key){a.unshift(key);key=nodes[key].parent}return a;
+}
+function detail(parent,title,text){
+  const d=add(parent,'details');add(d,'summary',title);add(d,'pre',text);return d;
+}
+let selection=[];
+function draw(){
+  const hash=location.hash.slice(1);
+  const scope=cases.scopes.find(s=>'scope-'+s.id===hash);
+  const key=keys.includes(hash)?hash:'account', n=nodes[key];
+  $('scope').value=scope?.id??'';
+  const focus=$('focus'), grid=$('grid'), trail=$('trail'), rel=$('relations');
+  for(const el of [focus,grid,trail,rel])el.replaceChildren();
+  for(const ancestor of lineage(key)){
+    if(trail.childElementCount)add(trail,'span','›');
+    go(trail,ancestor,nodes[ancestor].title);
+  }
+  const children=keys.filter(k=>nodes[k].parent===key);
+  selection=scope?scope.focus:keys.filter(k=>lineage(k).includes(key));
+  const query=$('search').value.toLowerCase().trim();
+  const show=query?keys.filter(k=>nodes[k].title.toLowerCase().includes(query)):scope?scope.focus:children;
+  if(query)selection=show;
+  $('part').disabled=!selection.length;
+  $('part').textContent=query?'Export results':scope?'Export focus':'Export branch';
+  add(focus,'small',scope?'Synthetic prompt · '+scope.kind:'Level '+n.level+' · '+n.properties.type,'tag');
+  add(focus,'h2',scope?scope.id.replaceAll('-',' '):n.title);
+  add(focus,'p',scope?scope.prompt:n.summary);
+  if(scope){
+    add(focus,'h3','Outside the focus · review before including');
+    const bar=add(focus,'div',undefined,'bar');
+    for(const k of scope.discover)go(bar,k,nodes[k].title);
+  }else{
+    const bar=add(focus,'div',undefined,'bar');
+    add(bar,'small',selection.length+' in branch · '+links.filter(([a,,b])=>a===key||b===key).length+' direct connections');
+    detail(focus,'Properties',JSON.stringify(n.properties,null,2));
+    detail(focus,'Canonical Markdown · '+n.path,n.markdown);
+    const rules=calculations.calculations.filter(r=>r.output.startsWith(key+'.'));
+    if(rules.length)detail(focus,'Calculation examples',JSON.stringify(rules,null,2));
+  }
+  $('caption').textContent=query?'Search results · '+show.length:scope?'Explicit focus':children.length?'Expand a branch':'';
+  for(const k of show){
+    const m=nodes[k],card=go(grid,k);
+    card.className='card';
+    add(card,'small','L'+m.level+' · '+m.properties.type);
+    add(card,'b',m.title);add(card,'span',m.summary);
+    const size=keys.filter(id=>id!==k&&lineage(id).includes(k)).length;
+    add(card,'em',size?'Explore '+size+' related items →':'Inspect note →');
+  }
+  const inside=new Set(selection);
+  if(!scope&&!query){
+    add(rel,'h3','Direct relationships');
+    for(const [a,p,b] of links.filter(([a,,b])=>a===key||b===key)){
+      go(rel,a===key?b:a,nodes[a].title+' → '+p.replaceAll('_',' ')+' → '+nodes[b].title);
+    }
+  }
+  const groups=new Map();
+  for(const [a,p,b] of links){
+    const left=inside.has(a),right=inside.has(b);
+    const branch=k=>lineage(k)[lineage(k).indexOf(key)+1]??k;
+    if(left===right && !(key==='account'&&!scope&&!query&&branch(a)!==branch(b)&&a!==key&&b!==key))continue;
+    const label=left===right?nodes[branch(a)].title+' → '+nodes[branch(b)].title:nodes[lineage(left?b:a)[1]??'account'].title;
+    if(!groups.has(label))groups.set(label,[]);
+    groups.get(label).push([a,p,b]);
+  }
+  if(groups.size)add(rel,'h3','Connections across branches');
+  for(const [label,rows] of groups){
+    const bucket=add(rel,'details');add(bucket,'summary',label+' · '+rows.length);
+    for(const [a,p,b] of rows)go(bucket,inside.has(a)?b:a,nodes[a].title+' → '+p.replaceAll('_',' ')+' → '+nodes[b].title);
+  }
+}
+function download(data,name){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('full').onclick=()=>download(packet,'account-seed');
+$('part').onclick=()=>{
+  const inView=new Set(selection), boundary={};
+  const selected=links.filter(([a,,b])=>inView.has(a)||inView.has(b));
+  for(const [a,,b] of selected)for(const k of [a,b])if(!inView.has(k))boundary[k]={id:nodes[k].id,title:nodes[k].title};
+  download({source:packet.source,vault:packet.vault,synthetic:packet.synthetic,
+    scope:$('search').value.trim()?undefined:cases.scopes.find(s=>s.id===$('scope').value),
+    nodes:Object.fromEntries(selection.map(k=>[k,nodes[k]])),connections:selected,boundary,
+    authored:edges.filter(e=>inView.has(byId.get(e.from))||inView.has(byId.get(e.to))),
+    calculations:calculations.calculations.filter(r=>inView.has(r.output.split('.')[0]))},'account-focus');
+};
+for(const s of cases.scopes)add($('scope'),'option',s.kind+' · '+s.id).value=s.id;
+$('scope').onchange=()=>location.hash=$('scope').value?'scope-'+$('scope').value:'account';
+$('home').onclick=()=>{location.hash='account';$('search').value='';draw()};
+$('search').oninput=draw;
+window.onhashchange=()=>{$('search').value='';draw()};
+draw();
+</script>
+</html>
