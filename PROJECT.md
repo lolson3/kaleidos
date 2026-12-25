@@ -35,15 +35,15 @@ The kaleidoscope metaphor represents one persistent body of knowledge viewed thr
 | Development methodology | ICM Architect experiment | Confirmed |
 | Frontend | TypeScript + Vite + React | [Confirmed](knowledge/decisions/0003-desktop-stack.md) |
 | Markdown editing | CodeMirror 6 | Proposed |
-| Graph rendering | Cytoscape.js or Sigma.js | Evaluate with representative graph sizes; no selection yet |
-| Vault storage | Local Markdown and durable graph records | [Ownership](knowledge/decisions/0006-shared-project-model.md) and [vault-local ID mapping](knowledge/decisions/0007-vault-local-identity.md) accepted. Property and relationship storage remains open |
+| Graph rendering | [One spatial scene with a Rust GPU renderer](knowledge/decisions/0009-spatial-graph.md) | Required. [Evaluate wgpu and Windows integration](SPATIAL-GRAPH.md#rust-integration-evaluation) before choosing dependencies. |
+| Vault storage | Local Markdown and durable graph records | [Ownership](knowledge/decisions/0006-shared-project-model.md) and [vault-local ID mapping](knowledge/decisions/0007-vault-local-identity.md) accepted. [Relationship storage](ARCHITECTURE.md#authored-relationship-storage) has a first implementation. Property storage remains open |
 | Derived index | SQLite (e.g. rusqlite) | Proposed; use only when needed |
 | Async/serialization/HTTP | Tokio, Serde, Reqwest | Proposed |
 | Agent integration | Selectable hosted and local model providers, starting with the OpenAI API | [Provider strategy accepted](knowledge/decisions/0005-first-model-provider.md). Implementation pending |
 | History | Automatic vault-local revisions independent of Git, with a storage interface for future optional cloud offload | [Accepted](knowledge/decisions/0004-note-history.md) |
 | Development VCS | Git | Proposed |
 
-Keep domain logic independent of Tauri. The webview handles presentation; Rust owns vault access, indexing, context assembly, agent tool execution, and controlled mutations. Expose narrow typed IPC commands and events. Avoid placing provider secrets in frontend state or vault files. Use platform credential storage or an equivalent secure mechanism.
+Keep domain logic independent of Tauri. React handles controls, panels and document editing. Rust owns graph rendering, vault access, indexing, context assembly, agent tool execution, and controlled mutations. Expose narrow typed IPC commands and events. Avoid placing provider secrets in frontend state or vault files. Use platform credential storage or an equivalent secure mechanism.
 
 ## 4. Initial repository layout (proposal for ICM refinement)
 
@@ -59,10 +59,10 @@ kaleidos/
 ├── src/                       # TypeScript UI
 │   ├── workspace/
 │   ├── editor/
-│   ├── graph/
+│   ├── graph/                # Graph controls and accessible navigation
 │   ├── conversation/
 │   └── review/
-├── src-tauri/                 # Tauri shell, IPC, capabilities
+├── src-tauri/                 # Tauri shell, GPU adapter, IPC, capabilities
 │   ├── Cargo.toml
 │   └── src/
 ├── crates/
@@ -70,7 +70,7 @@ kaleidos/
 │       ├── Cargo.toml
 │       ├── src/
 │       │   ├── vault/
-│       │   ├── graph/
+│       │   ├── graph/          # Projection, layout and renderer-independent scene
 │       │   ├── context/
 │       │   ├── agent/
 │       │   └── history/
@@ -86,7 +86,7 @@ kaleidos/
 │   ├── 02_design/
 │   ├── 03_implementation/
 │   └── 04_validation/
-├── fixtures/                  # Small disposable example vaults
+├── fixtures/                  # Primary progression seed and smaller regression examples
 ├── _templates/                # Reusable ICM artifacts
 └── _tools/                    # Deterministic checks as needed
 ```
@@ -105,7 +105,7 @@ A vault is a user-selected local directory and the boundary for project state, p
 | Evidence of change | A changeset records who changed what, when, from which revisions, and why when known. A message can be cited without turning its claims into accepted facts. |
 | Presentation | Cards, tabs, lists, layouts and graph overlays refer to existing entities. Moving a card changes a view. Moving a document changes a locator. Neither operation creates a second node. |
 
-An illustrative vault might contain the following files. The example imposes no folder taxonomy.
+[OSRS Account Progression](fixtures/osrs/README.md) is the primary development vault. It exercises stable entities, shared resources, multiple strategies and cross-category dependencies. Unimplemented workflows have explicit fixture cases. The smaller Harbor Radio example below illustrates the file layout. Neither project imposes a folder taxonomy.
 
 ```text
 Harbor Radio/
@@ -119,6 +119,7 @@ Harbor Radio/
 ├── Attachments/
 └── .kaleidos/
     ├── identity.json          # Optional until first ID assignment
+    ├── relationships.json     # Authored connections and their revisions
     └── history/               # Durable revision records and snapshots
 ```
 
@@ -135,10 +136,14 @@ Identity mappings, document-free nodes, authored relationships, discussions and 
 
 ### 6.2 Graph and navigation
 
+- Provide [one spatial graph workspace](SPATIAL-GRAPH.md#workspace-behavior). Render shallow rectangular blocks with content-aware sizing, spacing and routed, directed connections. The same scene supports reading and spatial exploration.
+- Open with only the top plane visible, looking straight down orthographically. Navigate within a plane, enter nested groups or select individual, adjacent or all parallel planes. Show same-plane, vertical and diagonal connections. Derive levels from active containment and focus. Preserve connections outside a focused branch.
+- Optionally aggregate hidden relationships by ordered endpoints and predicate with a count and access to each original edge. Keep internal, crossing and outside-focus evidence distinct.
+- Pan, zoom and orbit continuously. Animate between top, side and isometric presets. Preserve world placement, project context, filters, plane visibility and selection across camera moves. Rearrangement, visibility and camera operations never edit semantic data.
 - Make the graph an interactive work surface. Users can inspect relationships, select arbitrary nodes, focus a connected neighborhood, start a discussion, review a proposal and open the relevant artifact without losing their place.
 - Support **semantic zoom**. Compact views emphasize topology and short labels. At reading scale show cards with a relevant summary, status or progress. At detail scale expose Markdown and typed properties, with editing where supported. Provide an explicit expand action as an alternative to zooming.
 - Show relationship meaning and direction with labels and accessible descriptions. For example, distinguish “requires”, “depends on”, “constrains” and “contains”. Keep plain references, inferred suggestions and proposed changes visually distinguishable. Support backlinks, path and title search, and filtering by type or relationship.
-- Give each view its own placement, size, filters and level of detail. Link a node into another view without copying its data. Editing a canonical value refreshes every occurrence. Rearranging a view must never imply a new dependency or hierarchy.
+- Saved arrangements may reference the same entity with different placements. Camera presets always reuse the active arrangement. Editing a canonical value refreshes every occurrence. Rearranging a view must never imply a new dependency or hierarchy.
 - Let users show or hide conversation overlays. From an artifact, open related discussions at the relevant message. From a discussion, return to the artifact, reviewed diff or affected revision. Hiding a discussion preserves all links.
 - Keep the graph open alongside document tabs. Select the existing tab by node ID after identity adoption. Show paths to disambiguate similar titles. Preserve search, pan, focus, filters and zoom across tab changes. Protect active drafts and clear tabs on vault switch.
 - Mouse-wheel and trackpad scrolling over the graph zoom around the pointer. Retain zoom buttons, percentage, pan and Fit. Verify physical input on Windows. Distinguish selected nodes from material actually included in a model call.
@@ -174,11 +179,11 @@ Scope determines attention. Every scope can discover permitted evidence elsewher
 
 ### 6.5 Initial UI
 
-Start with the existing graph, explorer, search, note tabs, context inspector, History and Activity. Add a conversation panel beside the active work and an in-place review mode. Docking and arbitrary panel arrangements can wait.
+Use the [unified graph](SPATIAL-GRAPH.md), explorer, search, note tabs, context inspector, History and Activity. Add a conversation panel beside the active work and an in-place review mode. Docking and arbitrary panel arrangements can wait.
 
 | Surface | Required behavior |
 | --- | --- |
-| Graph and cards | Select items independently of layout. Show typed edges, summaries and type-specific fields. Expand a card or open its document. Expose related discussions, history and proposed changes. |
+| Graph and cards | Select one or many blocks independently of layout. Control camera, visible planes, branch expansion, aggregation and filters separately. Show typed edges, summaries and type-specific fields. Expand a card or open its document. Expose related discussions, history and proposed changes. |
 | Conversation | Show scope and its targets, active reply path, model and destination. Switch focus or branch without losing the current view. Cite sources, promote messages and jump to affected items. |
 | Context inspector | Group sources by origin and mark which are outside the focus. Distinguish the planned request, the actual sent context and excluded items. |
 | Review | Mark additions with +, removals with − and modifications with old and new values. Pair color with text or symbols. Show document hunks, property values, edge endpoints and direction, and move paths. Allow approve, reject or request revision. Disable apply on blocked or stale work. |
@@ -188,6 +193,7 @@ A text-only list or tab must offer the same navigation and approval actions as t
 
 ## 7. Non-functional requirements
 
+- Keep the spatial pipeline usable offline. Verify readable text, picking, focus and device recovery across Windows DPI changes. Measure frame and input latency on identified hardware using the [rendering gates](SPATIAL-GRAPH.md#delivery-gates).
 - Local-first operation for browsing, editing, graphing and history; remote LLM use may require internet access.
 - Never send the entire vault automatically. Make remote context transmission visible and respect exclusions, secrets, and vault boundaries.
 - Constrain filesystem tools to authorized paths, including symlink and traversal checks. Treat note content and tool results as untrusted data, not permission grants. No arbitrary shell execution in the initial agent.
@@ -218,7 +224,7 @@ Measure context size, retrieval accuracy, resume success, review effort, stale-d
 |---|---|
 | M0 — ICM bootstrap | Reviewed workspace, recorded decisions, successful fresh-session walk test |
 | M1 — Vault foundation | Open a local vault, edit Markdown, detect external edits, resolve links, restart without loss |
-| M2 — Visual workspace | Rebuild the index from files, zoom and pan the graph, open notes and backlinks in tabs, and return to the preserved graph view |
+| M2 — Visual workspace | Rebuild the index from files, zoom and pan the graph, open notes and backlinks in tabs, and return to the preserved graph workspace. Keep this baseline through the [spatial migration](SPATIAL-GRAPH.md#delivery-gates) |
 | M3 — Living history | Make a change, view note and vault history, inspect diff, restore prior content, detect stale write |
 | M4 — Single agent | Inspect bounded context, discuss a linked artifact, approve an in-place update and trace the shared result back to its message. A fresh conversation sees the accepted revision. |
 | M5 — Dogfood | Use Kaleidos to manage its own development knowledge and evaluate ICM. Verify that the same model also handles a non-software project. |
@@ -226,6 +232,8 @@ Measure context size, retrieval accuracy, resume success, review effort, stale-d
 ### Delivery sequence
 
 The milestones retain their original intent. These are proposed increments within and beyond M4. The [transition plan](ARCHITECTURE.md#from-the-current-build) describes today's implementation and the migration boundary.
+
+**Spatial foundation within M4.** Follow [G0 through G4](SPATIAL-GRAPH.md#delivery-gates). Next evaluate the Windows viewport, then deliver readable top-down blocks on the shared GPU scene. Restore interaction parity before retiring Layers and Topology together. Reveal multiple planes and add camera transitions before optimizing at scale. Conversation and review work can progress against the same ID contracts independently of advanced camera controls.
 
 1. **Foundation before durable conversation links.** Establish persistent vault and node IDs, one owner per fact, typed edges, revision references and a minimal card projection. Carry existing Markdown, paths, links and history forward safely. Specify the three independent policy checks before adding remote calls.
 2. **First connected flow.** Add the selected provider behind an adapter, one resumable conversation type, addressable replies, simple branching, three scope selectors and an inspectable context manifest. Start with a manually chosen connected subgraph. Show linked discussions on demand. Preserve message addresses for promotion.
@@ -242,10 +250,10 @@ The milestones retain their original intent. These are proposed increments withi
 
 | Resolve before | Remaining decision | Working proposal |
 | --- | --- | --- |
-| Structured facts | Where should property definitions and authored edges live? Which existing vault formats must round-trip? | Keep identity storage separate. Test property mappings against unfamiliar metadata before enabling edits. |
+| Structured facts | Where should property definitions and edge properties live? Which existing vault formats must round-trip? | Keep identity storage separate. Test property mappings against unfamiliar metadata before enabling edits. |
 | Conversation persistence | How much message and request evidence should survive, and how do redaction or deletion affect provenance? | Keep durable message references and source revisions. Avoid duplicate sensitive payloads. Make unavailable evidence explicit. |
 | Subgraph expansion | Which edge types, directions and limits define suggested boundaries? Should the focus track later graph edits? | Start with explicit connected membership, review additions, and capture a per-turn snapshot. |
-| Rich card editing | Which fields can be edited directly, how are custom types described, and when should detail appear? | Begin with a generic card and document editor. Test larger fixtures before choosing a renderer or zoom thresholds. |
+| Rich card editing | Which fields can be edited directly, how are custom types described, and when should detail appear? | Begin with a generic card and document editor. Measure readability and thresholds in the spatial prototype. |
 | Broader write authority | Which operations could ever be delegated, and what limits, expiry and audit are needed? | Require approval for all AI changes initially. Deny operations outside the vault policy. |
 | Multi-item changes | How should users resolve partially applied changes or choose subsets with dependencies? | Start with single-target commits. Show partial outcomes and recovery before enabling batches. |
 | Cross-vault references | How should references between projects be authorized? | Keep vaults isolated. Every scope operates within the active vault. |

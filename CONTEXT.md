@@ -4,6 +4,7 @@
 | --- | --- |
 | [Project brief](PROJECT.md) | Canonical product intent, technology status, and milestone exit criteria |
 | [Architecture](ARCHITECTURE.md) | Target schema, data ownership, runtime boundaries and migration |
+| [Spatial graph](SPATIAL-GRAPH.md) | Graph interface, Rust rendering evaluation, delivery gates and OSRS walkthrough |
 | [Development workflow](development/CONTEXT.md) | One run per feature or coherent change, with requirements, design, implementation, and validation |
 | [Decision log](knowledge/decisions/CONTEXT.md) | Durable rationale and approval state across development runs |
 | [Change record template](_templates/change-stage.md) | Blank starter for a stage output |
