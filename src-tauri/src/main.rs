@@ -56,8 +56,12 @@ async fn read_note(
     session: u32,
     folders: Vec<String>,
     name: String,
-) -> Reply<String> {
-    access(app, move |vault| vault.read(session, &folders, &name)).await
+    node_id: Option<uuid::Uuid>,
+) -> Reply<vault::identity::Document> {
+    access(app, move |vault| {
+        vault.document(session, &folders, &name, node_id)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -67,8 +71,17 @@ async fn follow_link(
     folders: Vec<String>,
     target: String,
     wiki: bool,
+    node_id: Option<uuid::Uuid>,
 ) -> Reply<vault::links::Destination> {
     access(app, move |vault| {
+        if let Some(id) = node_id {
+            let path = vault.resolve_node(session, id)?;
+            let result = vault.follow(session, &[], &format!("/{path}"), false)?;
+            if result.node_id != Some(id) {
+                return Err("Node changed during navigation. Try again.");
+            }
+            return Ok(result);
+        }
         vault.follow(session, &folders, &target, wiki)
     })
     .await
@@ -82,9 +95,66 @@ async fn save_note(
     name: String,
     original: Option<String>,
     text: String,
-) -> Reply<()> {
+    node_id: Option<uuid::Uuid>,
+) -> Reply<bool> {
     access(app, move |vault| {
+        if let Some(id) = node_id {
+            vault.check_node(session, &folders, &name, id)?;
+            return vault.save_change(
+                session,
+                &folders,
+                &name,
+                original.as_deref(),
+                &text,
+                vault::Change {
+                    expected_node: Some(id),
+                    restored_from: None,
+                },
+            );
+        }
         vault.save(session, &folders, &name, original.as_deref(), &text)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn list_history(
+    app: tauri::AppHandle,
+    session: u32,
+    path: Option<String>,
+) -> Reply<vault::history::Timeline> {
+    access(app, move |vault| vault.timeline(session, path.as_deref())).await
+}
+
+#[tauri::command]
+async fn read_revision(
+    app: tauri::AppHandle,
+    session: u32,
+    id: String,
+    pending: bool,
+) -> Reply<vault::history::Detail> {
+    access(app, move |vault| vault.revision(session, &id, pending)).await
+}
+
+#[tauri::command]
+async fn restore_revision(
+    app: tauri::AppHandle,
+    session: u32,
+    request: vault::history::Restore,
+) -> Reply<bool> {
+    access(app, move |vault| vault.restore(session, request)).await
+}
+
+#[tauri::command]
+async fn preview_context(
+    app: tauri::AppHandle,
+    session: u32,
+    selected: Vec<vault::context::Selection>,
+    excluded: Vec<String>,
+    budget: usize,
+) -> Reply<vault::context::Preview> {
+    access(app, move |vault| {
+        vault.preview_selection(session, &selected, &excluded, budget)
     })
     .await
 }
@@ -119,6 +189,20 @@ fn close_vault(state: State<Storage>) -> Reply<()> {
     Ok(())
 }
 
+#[tauri::command]
+async fn node_identity(
+    app: tauri::AppHandle,
+    session: u32,
+    path: String,
+    original: String,
+    assignment: Option<vault::identity::Assignment>,
+) -> Reply<vault::identity::Status> {
+    access(app, move |v| {
+        v.node_identity(session, &path, &original, assignment)
+    })
+    .await
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Storage::default())
@@ -129,6 +213,11 @@ fn main() {
             read_note,
             follow_link,
             save_note,
+            node_identity,
+            list_history,
+            read_revision,
+            restore_revision,
+            preview_context,
             link_index,
             cancel_index,
             close_vault

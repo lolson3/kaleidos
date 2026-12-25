@@ -12,7 +12,14 @@ percent-encoding = "2"
 pulldown-cmark = { version = "0.13", default-features = false }
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+similar = "2.7"
 tauri = { version = "2", features = [] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1"
 
 [profile.dev]
 debug = 0
@@ -20,5 +27,5 @@ debug = 0
 [dev-dependencies]
 tempfile = "3"
 
-[target."cfg(windows)".dev-dependencies]
+[target.'cfg(windows)'.dev-dependencies]
 junction = "1"

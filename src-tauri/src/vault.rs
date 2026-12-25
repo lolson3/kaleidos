@@ -1,3 +1,6 @@
+pub mod context;
+pub mod history;
+pub mod identity;
 pub mod index;
 pub mod links;
 
@@ -8,6 +11,12 @@ use std::path::Path;
 
 type Result<T> = std::result::Result<T, &'static str>;
 const LIMIT: u64 = 4 * 1024 * 1024;
+
+#[derive(Default)]
+pub struct Change {
+    pub expected_node: Option<uuid::Uuid>,
+    pub restored_from: Option<String>,
+}
 
 #[derive(Serialize)]
 pub struct Entry {
@@ -73,6 +82,9 @@ fn entries(dir: &Dir) -> Result<Vec<Entry>> {
         let Ok(name) = item.file_name().into_string() else {
             continue;
         };
+        if name.eq_ignore_ascii_case(".kaleidos") {
+            continue;
+        }
         let Ok(meta) = inspect(dir, &name) else {
             continue;
         };
@@ -123,6 +135,9 @@ impl Vault {
             .try_clone()
             .map_err(|_| "Cannot access vault.")?;
         for name in folders {
+            if name.eq_ignore_ascii_case(".kaleidos") {
+                return Err("Reserved vault metadata.");
+            }
             if !inspect(&dir, name)?.is_dir() {
                 return Err("Expected a folder.");
             }
@@ -141,7 +156,7 @@ impl Vault {
     }
 
     fn read_from(dir: &Dir, name: &str) -> Result<String> {
-        if !markdown(name) || !inspect(&dir, name)?.is_file() {
+        if !markdown(name) || !inspect(dir, name)?.is_file() {
             return Err("Choose a Markdown file.");
         }
         let file = dir.open(name).map_err(|_| "Cannot open note.")?;
@@ -162,7 +177,19 @@ impl Vault {
         name: &str,
         original: Option<&str>,
         text: &str,
-    ) -> Result<()> {
+    ) -> Result<bool> {
+        self.save_change(session, folders, name, original, text, Change::default())
+    }
+
+    pub fn save_change(
+        &self,
+        session: u32,
+        folders: &[String],
+        name: &str,
+        original: Option<&str>,
+        text: &str,
+        change: Change,
+    ) -> Result<bool> {
         use cap_std::fs::OpenOptions;
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -193,6 +220,14 @@ impl Vault {
             return Err("Notes must be 4 MiB or smaller.");
         }
         let dir = self.directory(session, folders)?;
+        const STALE: &str = "The note changed or disappeared. Save a copy to keep your draft.";
+        if let Some(base) = original {
+            if Self::read_from(&dir, name).as_deref() != Ok(base) {
+                return Err(STALE);
+            }
+        } else if dir.symlink_metadata(name).is_ok() {
+            return Err("A note with this name already exists.");
+        }
         let temp = format!(
             ".kaleidos-{}-{}.tmp",
             std::process::id(),
@@ -201,18 +236,37 @@ impl Vault {
         let mut file = dir
             .open_with(&temp, OpenOptions::new().write(true).create_new(true))
             .map_err(|_| "Cannot stage the note. Check folder permissions.")?;
+        let mut pending = None;
         let result = (|| {
             file.write_all(text.as_bytes())
                 .and_then(|_| file.sync_all())
                 .map_err(|_| "Cannot write the draft. Check available space.")?;
             drop(file);
+            let path = folders
+                .iter()
+                .map(String::as_str)
+                .chain([name])
+                .collect::<Vec<_>>()
+                .join("/");
+            let identity = self.prepare_identity(session, &path, &dir, &temp)?;
+            let node_id = identity.as_ref().map(|u| u.id);
+            if change.expected_node.is_some() && change.expected_node != node_id {
+                return Err(
+                    "The original node has moved. Reopen its tab or save a copy of your draft.",
+                );
+            }
+            pending =
+                Some(self.prepare(session, path, original, text, change.restored_from, node_id)?);
             #[cfg(test)]
             if let Some(replace) = &self.after_stage {
                 replace();
             }
             if let Some(base) = original {
+                if let Some(update) = &identity {
+                    update.verify(self, session)?;
+                }
                 if Self::read_from(&dir, name).as_deref() != Ok(base) {
-                    return Err("The note changed or disappeared. Save a copy to keep your draft.");
+                    return Err(STALE);
                 }
                 dir.rename(&temp, &dir, name)
                     .map_err(|_| "Cannot replace this note. Check permissions or save a copy.")
@@ -227,12 +281,22 @@ impl Vault {
                             "Cannot create note. Check the name, permissions and hard link support."
                         }
                     })
+            }?;
+            if let Some(update) = identity {
+                if update.finish().is_err() {
+                    if let Some(record) = pending.take() {
+                        record.finish(true);
+                    }
+                    return Ok(());
+                }
             }
+            Ok(())
         })();
         if original.is_none() || result.is_err() {
             let _ = dir.remove_file(&temp);
         }
-        result
+        let confirmed = pending.is_some_and(|record| record.finish(result.is_ok()));
+        result.map(|_| confirmed)
     }
 }
 
@@ -254,7 +318,7 @@ mod tests {
         vault.after_stage = Some(Box::new(move || fs::rename(&other, &path).unwrap()));
         assert!(vault.save(id, &[], "A.md", Some("base"), "draft").is_err());
         assert_eq!(vault.read(id, &[], "A.md").unwrap(), "external");
-        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2); // Note and history
     }
 
     #[test]
