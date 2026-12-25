@@ -17,9 +17,9 @@ For a given change ID, walk the stages in order. A missing output means that sta
 
 ## Current work
 
-The [local inspector](04_validation/output/m4-scoped-context/validation.md) and [vault-local IDs](../knowledge/decisions/0007-vault-local-identity.md) now support [tracked tabs and explicit selections](../README.md#assign-and-reconnect-node-ids). Next proposed run is `m4-node-cards`. Project a read-only summary card from a verified node and its saved document, preserving graph navigation. Typed relationships, [provider selection](../knowledge/decisions/0005-first-model-provider.md), conversations and reviewed edits remain in [M4](../PROJECT.md#9-milestones-and-initial-acceptance-criteria).
+Start with [the spatial design](../SPATIAL-GRAPH.md#delivery-gates). The [G0 host probe](../experiments/spatial-host/README.md) runs on Windows. Next test mixed-DPI movement, dialog and keyboard behavior, and integration with actual graph tabs before adopting the host. Preserve the existing desktop flows until G2. The parallel context backlog starts with `m4-context-origins`. Distinguish global guidance, explicit selection and discovered evidence in the local inspector. Show why a typed relationship suggests another note and let the user decide whether to include it. [Provider selection](../knowledge/decisions/0005-first-model-provider.md), conversations and reviewed edits remain in [M4](../PROJECT.md#9-milestones-and-initial-acceptance-criteria).
 
-Use the [validated Notes fixture](04_validation/output/m2-notes-fixture/validation.md) for manual graph and backlink testing.
+Use [OSRS Account Progression](../fixtures/osrs/README.md) for primary development. For the next context run compare Mining and Sailing, then follow the crystal equipment branch. Keep the [Notes fixture](04_validation/output/m2-notes-fixture/validation.md) for its two intentional unresolved links and small graph regressions.
 
 ## Evaluate the experiment
 
