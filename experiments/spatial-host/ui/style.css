@@ -1,0 +1,9 @@
+body { background:#123e38; color:#f8fbf5; font:14px/1.4 "Segoe UI",sans-serif; }
+main { padding:20px 16px; }
+small { color:#9de4cb; font-weight:bold; letter-spacing:2px; }
+h1 { font:28px Georgia,serif; margin:10px 0; }
+p { color:#d6e9df; margin:8px 0 16px; }
+button,input { width:100%; box-sizing:border-box; padding:8px; border:0; margin:3px 0; border-radius:5px; font:inherit; }
+button { text-align:left; background:#daeee6; color:#113d38; cursor:pointer; }
+button:hover { background:#ffcc88; }
+pre { font:12px/1.55 monospace; white-space:pre-wrap; overflow-wrap:anywhere; color:#bce7d6; }

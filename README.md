@@ -6,6 +6,8 @@ Kaleidos is a local-first desktop workspace for persistent AI-assisted projects.
 - [Architecture](ARCHITECTURE.md) for the target data model and how the current application can adopt it.
 - [Development workflow](development/CONTEXT.md) to start or resume a change.
 - [Current work](development/CONTEXT.md#current-work) for the active milestone and next action.
+- [G0 spatial host](experiments/spatial-host/README.md) for the isolated Windows GPU experiment.
+- [OSRS Account Progression](fixtures/osrs/README.md) is the primary development and testing vault.
 
 ## Run the Windows shell
 
@@ -30,6 +32,12 @@ npm.cmd run tauri build -- --debug --no-bundle
 The first build downloads dependencies. The executable embeds the UI. Expect “Kaleidos”, “No vault open” and the version from [Cargo.toml](src-tauri/Cargo.toml). Close the window and rerun the last command offline to verify restart.
 
 For live development use `npm.cmd run tauri dev`. Running Vite alone omits the Rust host that supplies the version.
+
+## Primary test vault
+
+Run `npm.cmd run vault:seed` once from the repository root. Choose **Open vault** and select `.local\vault-smoke\OSRS Account Progression`. Start with **OSRS Account Progression.md** and choose **Graph → Layers**. The 77 notes already have stable IDs. The [fixture guide](fixtures/osrs/README.md) covers the offline canvas, test cases, exports and reset.
+
+Use `npm.cmd run vault:check` to validate the source. With the vault closed, `npm.cmd run vault:reset` archives the working folder and creates a clean copy with the same logical IDs. The desktop app continues to open a vault only when chosen.
 
 ## Browse a vault
 
@@ -63,7 +71,21 @@ External links and draft preview links stay inactive. Images appear as descripti
 
 ## Explore the graph
 
-Open a vault and choose **Graph**. Each dot represents a Markdown note. Arrows point from a note to the notes it links to. Select a dot or focus it and press Enter to open the note. Hover for its full path. Search filters paths.
+These controls describe the current build. The [unified spatial graph](SPATIAL-GRAPH.md) will replace Layers and Topology together after navigation and editing reach parity.
+
+Open a vault and choose **Graph**. Vaults with active containment open in **Layers**. Other vaults start in **Topology**. Switch between them at the top.
+
+### Layers
+
+Start at **Overview**. Use **+** to reveal a group's children or **Focus** to make that group L0. The number after + counts all hidden descendants. Choose a level limit to reset expansion for that focus. Scroll across and down through the levels. **Compact**, **Summary** and **Detail** change card size and reveal saved excerpts and frontmatter. The title opens the note.
+
+Solid branches show the display hierarchy. Dashed lines connect other visible endpoints. Choose **Links** on a card to highlight its connections and filter the list below the canvas. Counts include original relationships within the group and across the focus boundary. Expand a row to see the direction, original note pair and edge ID for each contributor. **Authored** omits Markdown references. **All links** includes them. Filtering keeps the chosen hierarchy intact.
+
+The overview and each focused group keep separate settings while the graph tab stays open. Rebuilding or closing clears them. Use **Topology** for neighborhood search and relationship editing.
+
+### Topology
+
+Each dot represents a Markdown note. Arrows point from a note to the notes it links to. Select a dot or focus it and press Enter to open the note. Hover for its full path. Search filters paths.
 
 Point at a note and scroll up or down with the mouse wheel or trackpad to zoom around it. Use **+** and **−** to zoom around the center instead. Drag the background to pan. **Fit** recenters the graph and returns to 100%.
 
@@ -71,7 +93,29 @@ Open **Graph** from a note to highlight it in amber. Choose **Neighborhood** for
 
 Each new view builds a local snapshot from saved files. Choose **Rebuild** after a change, or close and reopen the view. **Cancel** stops a scan. No index files are written. Duplicate links count once per direction. Missing and ambiguous references have no arrow. Skipped items include unreadable notes and inaccessible subfolders.
 
+### Inspect a graph node
+
+1. In **Graph** choose **Topology**, enable **Inspect nodes** and select a dot with the mouse, Enter or Space. On narrow windows the card appears below the graph. Try **First Light** in the [sample vault](fixtures/Notes/Readme.MD). Its heading and opening paragraph appear separately from the frontmatter containing the production status.
+2. Expand **Incoming** or **Outgoing** and select a linked note to inspect it without opening another tab. The counts include all links in the snapshot, even when search or a filter hides some of them.
+3. Choose **Open note** to read or edit the document in a tab. Returning to the graph reloads the saved text. **Refresh card** rereads just this note. **Rebuild** updates graph paths and connections after moves or link edits.
+4. **Dismiss** closes the card. Turn off **Inspect nodes** to open notes directly from dots again.
+
+The document preview is read-only. It shows the first Markdown heading or filename, up to 320 characters of the first paragraph, and optional frontmatter and node ID. No model is contacted and no ID is assigned by inspection.
+
+### Connect tracked notes
+
+1. [Assign node IDs](#assign-and-reconnect-node-ids) to two notes in a working copy of the sample vault, such as **First Light** and **Consent**. Open **Graph** or choose **Rebuild** if the graph is already open.
+2. Enable **Inspect nodes**, select **First Light** and choose **+ Add relationship**. Select **requires** and the **Consent** note. Other choices are **depends on**, **constrains** and **contains**.
+3. Choose **Review**. Check the direction and both paths before **Confirm add**. A dashed arrow shows the relationship. Solid arrows still represent Markdown links. You can use different relationship types between the same pair.
+4. Select **requires** on the source card to inspect the other end. It reads **required by**. Both cards show the same relationship and its **History**. Choose **Remove** or **Restore** and confirm to reverse the last operation.
+
+Graph direction filters include both kinds of connection. Backlinks and the Markdown link counts on cards only include parsed links. Relationship changes leave note contents alone. They appear in the relationship's history on the card. **Activity** still lists document changes.
+
+Back up `.kaleidos/relationships.json` together with `.kaleidos/identity.json` and the notes. Reconnect missing endpoints before editing a relationship. Rebuild after changes in another window. If the relationship file cannot be verified, restore a known good backup. The initial file limit is 8 MiB including history.
+
 ### Try the sample vault
+
+The smaller Harbor Radio fixture remains available for link parser regression checks, including deliberately unresolved references. Use [OSRS Account Progression](fixtures/osrs/README.md) for primary development.
 
 Open a copy of [fixtures/Notes](fixtures/Notes/Readme.MD) as a vault and select **Readme.MD**. The sample follows a harbor radio production from recording to broadcast. Start with **First Light** for direction filters and backlinks. **Link Lab** holds two intentional failures. **Quiet Room** is isolated until you try the edit in the guide.
 
