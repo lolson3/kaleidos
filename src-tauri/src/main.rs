@@ -190,6 +190,25 @@ fn close_vault(state: State<Storage>) -> Reply<()> {
 }
 
 #[tauri::command]
+async fn change_relationship(
+    app: tauri::AppHandle,
+    session: u32,
+    change: vault::relationships::Request,
+) -> Reply<vault::relationships::Snapshot> {
+    access(app, move |v| v.change_relationship(session, change)).await
+}
+
+#[tauri::command]
+async fn node_card(
+    app: tauri::AppHandle,
+    session: u32,
+    path: String,
+    node_id: Option<uuid::Uuid>,
+) -> Reply<vault::card::Card> {
+    access(app, move |v| v.node_card(session, &path, node_id)).await
+}
+
+#[tauri::command]
 async fn node_identity(
     app: tauri::AppHandle,
     session: u32,
@@ -214,6 +233,8 @@ fn main() {
             follow_link,
             save_note,
             node_identity,
+            node_card,
+            change_relationship,
             list_history,
             read_revision,
             restore_revision,

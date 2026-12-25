@@ -10,6 +10,8 @@ use std::sync::{
 
 #[derive(Default, Serialize, Debug, PartialEq)]
 pub struct Index {
+    pub relationships: Option<super::relationships::Snapshot>,
+    pub relationship_error: bool,
     pub identities: std::collections::BTreeMap<String, uuid::Uuid>,
     pub disconnected: usize,
     pub identity_error: bool,
@@ -161,6 +163,10 @@ impl Scan {
         result.edges.retain(|(_, path)| !unreadable.contains(path));
         match self.vault.identities(id) {
             Ok(Some(map)) => {
+                match self.vault.relationships(id, map.vault) {
+                    Ok(snapshot) => result.relationships = Some(snapshot),
+                    Err(_) => result.relationship_error = true,
+                }
                 for b in map.nodes {
                     self.check()?;
                     if result.nodes.binary_search(&b.path).is_ok() && b.verified(&self.vault, id) {
@@ -182,6 +188,127 @@ impl Scan {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    #[ignore = "set KALEIDOS_FIXTURE to an installed disposable vault"]
+    fn installed_fixture_round_trip() {
+        let root = std::path::PathBuf::from(std::env::var_os("KALEIDOS_FIXTURE").unwrap());
+        let mut vault = Vault::default();
+        let mut previous = None;
+        for _ in 0..2 {
+            let session = vault.open(&root).unwrap().session;
+            let index = vault
+                .start_scan(session, "fixture".into())
+                .unwrap()
+                .build()
+                .unwrap();
+            assert!(!index.nodes.is_empty());
+            assert_eq!(
+                (index.unresolved, index.skipped, index.disconnected),
+                (0, 0, 0)
+            );
+            assert!(!index.identity_error && !index.relationship_error);
+            assert_eq!(index.nodes.len(), index.identities.len());
+            let snapshot = serde_json::to_value(index.relationships.as_ref().unwrap()).unwrap();
+            let edges = snapshot["edges"].as_array().unwrap();
+            let ids: BTreeSet<_> = index.identities.values().map(ToString::to_string).collect();
+            for edge in edges {
+                for side in ["from", "to"] {
+                    assert!(ids.contains(edge[side].as_str().unwrap()));
+                }
+            }
+            for (path, id) in &index.identities {
+                let card = serde_json::to_value(vault.node_card(session, path, Some(*id)).unwrap())
+                    .unwrap();
+                assert_eq!(card["path"], path.as_str());
+                assert!(!card["excerpt"].as_str().unwrap().is_empty(), "{path}");
+                assert!(
+                    !card["frontmatter"].as_str().unwrap().ends_with('…'),
+                    "{path}"
+                );
+                assert_eq!(
+                    vault
+                        .follow(session, &[], &format!("/{path}"), false)
+                        .unwrap()
+                        .node_id,
+                    Some(*id)
+                );
+            }
+            let selected = index
+                .identities
+                .values()
+                .take(2)
+                .map(|id| crate::vault::context::Selection::Node { node_id: *id })
+                .collect::<Vec<_>>();
+            let context = vault
+                .preview_selection(session, &selected, &[], 16384)
+                .unwrap();
+            assert!(
+                serde_json::to_value(context).unwrap()["bytes"]
+                    .as_u64()
+                    .unwrap()
+                    > 2
+            );
+            let rows = vault.timeline(session, None).unwrap().records;
+            assert!(!rows.is_empty());
+            for row in rows {
+                // Exercise chronological insertion and reversal only in an isolated copy.
+                let temp = tempfile::tempdir().unwrap();
+                let history = temp.path().join(".kaleidos/history");
+                fs::create_dir_all(history.join("objects")).unwrap();
+                let source = root.join(".kaleidos/history");
+                let file = format!("{}.json", row.id);
+                let mut record: serde_json::Value =
+                    serde_json::from_slice(&fs::read(source.join(&file)).unwrap()).unwrap();
+                record["path"] = "Review.md".into();
+                record["node_id"] = serde_json::Value::Null;
+                fs::write(history.join(&file), serde_json::to_vec(&record).unwrap()).unwrap();
+                let object = source.join("objects").join(&row.after);
+                fs::copy(&object, history.join("objects").join(&row.after)).unwrap();
+                let original = fs::read_to_string(object).unwrap();
+                fs::write(temp.path().join("Review.md"), &original).unwrap();
+                let mut copy = Vault::default();
+                let id = copy.open(temp.path()).unwrap().session;
+                assert!(copy
+                    .save(id, &[], "Review.md", Some(&original), "Changed")
+                    .unwrap());
+                let changes = copy.timeline(id, None).unwrap().records;
+                assert_eq!(changes[1].id, row.id);
+                assert!(copy
+                    .restore(
+                        id,
+                        crate::vault::history::Restore {
+                            id: row.id.clone(),
+                            path: "Review.md".into(),
+                            snapshot: row.after.clone(),
+                            expected: Some(changes[0].after.clone()),
+                            pending: false
+                        }
+                    )
+                    .unwrap());
+                assert_eq!(copy.read(id, &[], "Review.md").unwrap(), original);
+                let detail = vault.revision(session, &row.id, false).unwrap();
+                assert!(detail.target.is_some());
+                let detail = serde_json::to_value(detail).unwrap();
+                assert!(
+                    detail["before"].is_string()
+                        && detail["after"].is_string()
+                        && detail["diff"].is_string()
+                );
+            }
+            println!(
+                "{} tracked cards, {} links, {} authored relationships",
+                ids.len(),
+                index.edges.len(),
+                edges.len()
+            );
+            if let Some(first) = previous {
+                assert_eq!(index, first);
+            }
+            previous = Some(index);
+            vault.close();
+        }
+    }
 
     #[test]
     fn notes_fixture_matches_the_walkthrough() {

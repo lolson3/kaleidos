@@ -58,7 +58,7 @@ pub(in crate::vault) fn write_new(dir: &Dir, key: &str, bytes: &[u8]) -> Result<
     Ok(())
 }
 
-pub(super) fn content_id(text: &str) -> String {
+pub(in crate::vault) fn content_id(text: &str) -> String {
     use std::fmt::Write as _;
     let mut id = String::with_capacity(64);
     for byte in Sha256::digest(text.as_bytes()) {

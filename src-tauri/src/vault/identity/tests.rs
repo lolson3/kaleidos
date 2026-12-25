@@ -18,6 +18,114 @@ fn assign(v: &Vault, s: u32, path: &str, text: &str, id: Option<Uuid>) -> Status
     .unwrap()
 }
 
+fn relationship(
+    v: &Vault,
+    s: u32,
+    snapshot: &serde_json::Value,
+    from: &str,
+    to: &str,
+    predicate: &str,
+) -> super::super::relationships::Request {
+    let map = v.identities(s).unwrap().unwrap();
+    serde_json::from_value(serde_json::json!({
+        "vault":map.vault,"revision":snapshot["revision"],"id":null,
+        "from":map.at(from).unwrap().id,"from_path":from,
+        "to":map.at(to).unwrap().id,"to_path":to,"predicate":predicate,"active":true
+    }))
+    .unwrap()
+}
+
+#[test]
+fn authored_relationships_survive_rebuild_reconnection_and_reversal() {
+    use serde_json::{json, to_value};
+    let root = tempdir().unwrap();
+    let mut v = Vault::default();
+    let s = v.open(root.path()).unwrap().session;
+    let a = root.path().join("A.md");
+    let b = root.path().join("B.md");
+    fs::write(&a, "[[B]]").unwrap();
+    fs::write(&b, "target").unwrap();
+    assign(&v, s, "A.md", "[[B]]", None);
+    let node = assign(&v, s, "B.md", "target", None).current;
+    let file = root.path().join(".kaleidos/relationships.json");
+    let first = to_value(v.start_scan(s, "initial".into()).unwrap().build().unwrap()).unwrap();
+    assert!(!file.exists());
+    assert_eq!(first["edges"], json!([["A.md", "B.md"]]));
+    let add = || relationship(&v, s, &first["relationships"], "A.md", "B.md", "requires");
+    assert!(v.change_relationship(s + 1, add()).is_err());
+    assert!(v
+        .change_relationship(
+            s,
+            relationship(&v, s, &first["relationships"], "A.md", "A.md", "requires")
+        )
+        .is_err());
+    let state = to_value(v.change_relationship(s, add()).unwrap()).unwrap();
+    assert!(v.change_relationship(s, add()).is_err());
+    assert!(v
+        .change_relationship(s, relationship(&v, s, &state, "A.md", "B.md", "requires"))
+        .is_err());
+    let state = to_value(
+        v.change_relationship(s, relationship(&v, s, &state, "A.md", "B.md", "depends_on"))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(state["edges"].as_array().unwrap().len(), 2);
+    let edge = state["edges"][0].clone();
+    let old = relationship(&v, s, &state, "A.md", "B.md", "contains");
+    fs::rename(&b, root.path().join("Moved.md")).unwrap();
+    fs::write(&b, "replacement").unwrap();
+    assert!(v.change_relationship(s, old).is_err());
+    assign(&v, s, "Moved.md", "target", node);
+    let mut reopened = Vault::default();
+    let s = reopened.open(root.path()).unwrap().session;
+    let index = to_value(
+        reopened
+            .start_scan(s, "again".into())
+            .unwrap()
+            .build()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(index["relationships"], state);
+    assert_eq!(index["identities"]["Moved.md"], edge["to"]);
+    let toggle = |state: &serde_json::Value, active: bool| {
+        serde_json::from_value(json!({
+            "vault":state["vault"],"revision":state["revision"],"id":edge["id"],
+            "from":edge["from"],"to":edge["to"],"from_path":"A.md","to_path":"Moved.md",
+            "predicate":"requires","active":active
+        }))
+        .unwrap()
+    };
+    let removed = to_value(
+        reopened
+            .change_relationship(s, toggle(&state, false))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(removed["edges"][0]["changes"][1]["active"], false);
+    let restored = to_value(
+        reopened
+            .change_relationship(s, toggle(&removed, true))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(restored["edges"][0]["changes"][2]["active"], true);
+    assert_eq!(restored["edges"][0]["id"], edge["id"]);
+    assert_eq!(fs::read_to_string(a).unwrap(), "[[B]]");
+    assert_eq!(fs::read_to_string(b).unwrap(), "replacement");
+    fs::write(&file, "broken").unwrap();
+    assert!(reopened
+        .change_relationship(s, toggle(&restored, false))
+        .is_err());
+    let index = reopened
+        .start_scan(s, "bad".into())
+        .unwrap()
+        .build()
+        .unwrap();
+    assert!(index.relationship_error && index.nodes.len() == 3);
+    assert_eq!(fs::read_to_string(file).unwrap(), "broken");
+}
+
 #[test]
 fn navigation_and_context_follow_verified_nodes_only() {
     use crate::vault::{context::Selection, Change};
@@ -36,6 +144,8 @@ fn navigation_and_context_follow_verified_nodes_only() {
     fs::rename(&a, root.path().join("New/Log.md")).unwrap();
     fs::write(&a, "replacement").unwrap();
     assert!(v.document(s, &[], "Old.md", Some(id)).is_err());
+    assert!(v.node_card(s, "Old.md", Some(id)).is_err());
+    assert!(v.node_card(s, "Old.md", None).is_err());
     assert!(v.preview_selection(s, &selected, &[], 4096).is_err());
     assign(&v, s, "New/Log.md", "intended", Some(id));
     assign(&v, s, "Old.md", "replacement", None);
@@ -55,6 +165,9 @@ fn navigation_and_context_follow_verified_nodes_only() {
         .is_err());
     assert_eq!(fs::read_to_string(&a).unwrap(), "replacement");
     let path = v.resolve_node(s, id).unwrap();
+    let card = serde_json::to_value(v.node_card(s, "Old.md", Some(id)).unwrap()).unwrap();
+    assert_eq!(card["path"], "New/Log.md");
+    assert_eq!(card["excerpt"], "intended");
     assert_eq!(
         v.follow(s, &[], &format!("/{path}"), false)
             .unwrap()
