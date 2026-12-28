@@ -8,8 +8,13 @@ publish = false
 tauri-build = "2"
 
 [dependencies]
+tempfile = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+kaleidos = { path = "../../src-tauri" }
 tauri = { version = "=2.13.1", features = ["custom-protocol", "unstable"] }
 wgpu = { version = "30", default-features = false, features = ["std", "dx12", "vulkan", "wgsl"] }
+cosmic-text = { version = "0.19", default-features = false }
 glyphon = "0.12"
 raw-window-handle = "0.6"
 pollster = "0.4"

@@ -8,6 +8,7 @@
     "vault:check": "node fixtures/osrs/seed.mjs --check",
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "build": "tsc --noEmit && vite build",
+    "build:spatial": "tsc --noEmit && vite build experiments/spatial-host/ui --outDir ../dist --emptyOutDir && cargo build --release --locked --manifest-path experiments/spatial-host/Cargo.toml",
     "test": "vitest run --environment jsdom",
     "tauri": "tauri"
   },
