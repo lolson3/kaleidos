@@ -24,7 +24,7 @@ function bindKey(keys: string[], path: string, id: string) {
   return keys.map(key => key === path ? id : key);
 }
 
-export function VaultBrowser({ logo }: { logo: ReactNode }) {
+export function VaultBrowser({ logo, graph: WorkspaceGraph = Graph }: { logo: ReactNode; graph?: typeof Graph }) {
   const [vault, setVault] = useState<Listing | null>(null);
   const [folders, setFolders] = useState<string[]>([]);
   const [note, setNote] = useState<OpenNote | null>(null);
@@ -310,7 +310,7 @@ export function VaultBrowser({ logo }: { logo: ReactNode }) {
         {warning && <p role="alert">{warning}</p>}
         {busy && <p role="status">Loading…</p>}
         {graphCenter !== null && <section hidden={view !== "graph"} aria-label="graph">
-          <Graph session={session} current={graphCenter} busy={busy} backlinks={false} active={view === "graph"}
+          <WorkspaceGraph session={session} contextKeys={scope?.selected} current={graphCenter} busy={busy} backlinks={false} active={view === "graph"}
             open={(path, id) => follow("/" + path, false, id)} close={() => closeTab("graph")} />
         </section>}
         {view !== "graph" && <section aria-label={view ?? (editing ? "Note editor" : "Note preview")}

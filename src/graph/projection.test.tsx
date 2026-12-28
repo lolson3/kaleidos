@@ -1,3 +1,4 @@
+import { overview } from "./overview";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
@@ -25,6 +26,51 @@ const index: Index = {
   },
 };
 const graph = snapshot(index);
+
+it("steps through canonical peer planes and keeps only same-plane evidence", () => {
+  const planes = [0, 1, 2].map(i => overview(graph, true, true, undefined, i));
+  const stack=overview(graph,true,true,undefined,0,true);
+  expect(stack.blocks.map(b=>b.id)).toEqual(planes.flatMap(p=>p.blocks.map(b=>b.id)));
+  expect(stack.links.some(b=>b.kind==="contains")).toBe(true);
+  expect(stack.links.every(b=>b.members.every(e=>e.from===b.from && e.to===b.to))).toBe(true);
+  expect(planes.map(p => p.blocks.length)).toEqual([8, 29, 39]);
+  expect(new Set(planes.flatMap(p => p.blocks.map(b => b.id))).size).toBe(76);
+  for (const p of planes) {
+    expect(p.count).toBe(3);
+    const visible = new Set(p.blocks.map(b => b.id));
+    const members = p.links.flatMap(link => {
+      expect(visible.has(link.from) && visible.has(link.to)).toBe(true);
+      return link.members.map(m => m.id);
+    });
+    expect(new Set(members).size).toBe(members.length);
+  }
+  const gear = overview(graph, false, false, "gear", 99);
+  expect([gear.index, gear.count]).toEqual([1, 2]);
+  expect(gear.links.find(b => b.from === "corrupt" && b.to === "bow")?.members).toHaveLength(1);
+  expect(gear.blocks.every(b => b.id !== "shards")).toBe(true);
+  expect(overview(graph, true, false, undefined, -1).index).toBe(0);
+});
+
+it("steps below multiple roots without treating one as a frame", () => {
+  const forest = { ...graph, edges: graph.edges.filter(e => e.from !== "account") };
+  const second = overview(forest, true, false, undefined, 1);
+  expect(second.frame).toBeUndefined();
+  expect(second.blocks).toHaveLength(29);
+  expect(second.blocks.every(b => b.level === 1)).toBe(true);
+});
+
+it("frames only the canonical children at each focus, even with a containment cycle", () => {
+  const gear = overview(graph, true, false, "gear");
+  expect(gear.blocks.find(b => b.id === "crystal")?.children).toBe(3);
+  expect(gear.blocks.every(b => b.parent === "gear")).toBe(true);
+  const crystal = overview(graph, true, false, "crystal");
+  expect(crystal.blocks.map(b => b.id).sort()).toEqual(["armour", "bow", "corrupt"]);
+  expect(crystal.blocks.every(b => !b.children)).toBe(true);
+  expect(crystal.links.some(b => b.from === "corrupt" && b.to === "bow")).toBe(true);
+  const cyclic = { ...graph, edges: [...graph.edges,
+    { id: "loop", from: "crystal", to: "gear", kind: "contains" as const }] };
+  expect(overview(cyclic, true, false, "crystal").blocks).toEqual(crystal.blocks);
+});
 const view: View = {
   levels: 1, expanded: new Set(), collapsed: new Set(),
   kinds: new Set(["contains", "requires", "depends_on", "constrains", "references"]),
@@ -148,4 +194,17 @@ it("opens Layers, expands equipment, inspects originals and remembers each focus
   click("Focus Assembly");
   expect((screen.getByLabelText("Visible levels") as HTMLSelectElement).value).toBe("0");
   await screen.findByText("Saved crystal");
+});
+
+it("frames a sole container and retains direct evidence when rollups are off", () => {
+  const top = overview(graph);
+  expect(top.blocks).toHaveLength(8);
+  expect(top.blocks.some(v => v.id === top.frame)).toBe(false);
+  const group = top.links.find(b => b.from === "gear" && b.to === "resources" && b.kind === "requires")!;
+  expect(new Set(group.members.map(e => e.id)).size).toBe(5);
+  expect(overview(graph, false).links.some(b => b.from === "gear" && b.to === "resources")).toBe(false);
+  const flat = { ...graph, edges: graph.edges.filter(e => e.kind !== "contains") };
+  expect(overview(flat, false, true).blocks).toHaveLength(77);
+  expect(overview(flat, false, true).links.flatMap(b => b.members)).toHaveLength(flat.edges.length);
+  expect(overview({ nodes: new Map(), edges: [], missing: 0 }).blocks).toHaveLength(0);
 });

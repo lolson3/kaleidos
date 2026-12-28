@@ -10,6 +10,7 @@ type Props = {
   current: string;
   backlinks: boolean;
   active?: boolean;
+  contextKeys?: string[];
   busy: boolean;
   open: (path: string, nodeId?: string) => void;
   close: () => void;
