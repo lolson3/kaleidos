@@ -6,8 +6,14 @@ Kaleidos is a local-first desktop workspace for persistent AI-assisted projects.
 - [Architecture](ARCHITECTURE.md) for the target data model and how the current application can adopt it.
 - [Development workflow](development/CONTEXT.md) to start or resume a change.
 - [Current work](development/CONTEXT.md#current-work) for the active milestone and next action.
-- [G0 spatial host](experiments/spatial-host/README.md) for the isolated Windows GPU experiment.
+- [Windows spatial workspace](experiments/spatial-host/README.md) for the native GPU graph and review tools.
 - [OSRS Account Progression](fixtures/osrs/README.md) is the primary development and testing vault.
+
+## Build the Windows spatial workspace
+
+Use the [Windows prerequisites](#run-the-windows-shell) and install dependencies with `npm.cmd ci`. From the repository root run `npm.cmd run build:spatial`. Open `experiments\spatial-host\target\release\kaleidos-spatial-host.exe` or use [workspace.cmd](experiments/spatial-host/workspace.cmd). Open a vault and choose **Graph**.
+
+The executable embeds the UI and starts the read-only spatial workspace. Graph placements are local preferences. Use the desktop shell below for vault edits. The [host guide](experiments/spatial-host/README.md) covers the node lab, diagnostics and smoke tests.
 
 ## Run the Windows shell
 

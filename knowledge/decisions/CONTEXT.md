@@ -4,6 +4,11 @@ This shelf records durable development choices and their rationale. [PROJECT.md]
 
 ## Records, newest first
 
+- [0013. Placement and view emphasis](0013-spatial-readability.md) (proposed)
+
+- [0012. Project one spatial node from every viewpoint](0012-spatial-node.md) (proposed)
+- [0011. Organic layout and minimal controls](0011-organic-spatial-layout.md) (proposed)
+- [0010. Windows spatial host](0010-windows-spatial-host.md) (proposed)
 - [0009. One spatial graph with a Rust GPU renderer](0009-spatial-graph.md)
 - [0008. Derive visual layers from the shared project graph](0008-graph-projections.md) (superseded by 0009)
 
