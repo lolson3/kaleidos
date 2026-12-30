@@ -1,0 +1,44 @@
+﻿.documents > section[aria-label="graph"] { padding: 10px; overflow: hidden; }
+.gpu-trial { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+.gpu-slot { flex: 1; min-height: 0; background: #deebe7; }
+.gpu-trial dialog { border: 1px solid #bad5cc; border-radius: 8px; }
+.gpu-trial dialog::backdrop { background: #123e3877; }
+.gpu-trial input { padding: 9px; margin: 12px; }
+@media(max-width: 700px) {
+  .workspace .gpu-trial button { padding: 4px; font-size: 12px; }
+  .gpu-trial { gap: 3px; }
+}
+.gpu-trial .tools, .gpu-trial .actions { flex-wrap: wrap; font-size: 13px; gap: 4px; }
+.gpu-trial .tools button, .gpu-trial .actions button, .gpu-trial .inspection button { font-size: 13px; padding: 4px 6px; }
+.gpu-trial .tools nav { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 0; border: none; background: transparent; }
+.gpu-trial .inspection { max-height: 18%; overflow: auto; font-size: 13px; overflow-wrap: anywhere; }
+.gpu-trial .inspection code { color: #49665d; font-size: 11px; }
+.gpu-trial .placement { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; margin-inline: 5px; }
+.gpu-trial .placement output { font-variant-numeric: tabular-nums; }
+.gpu-trial .placement button { min-width: 26px; }
+.gpu-trial .selection { font-size: 13px; max-height: 26%; overflow: auto; overflow-wrap: anywhere; }
+.gpu-trial .selection summary { cursor: pointer; color: #204d80; font-weight: 600; }
+.gpu-trial .selection p { margin: 4px 0; }
+.gpu-trial .selection button { font-size: 12px; padding: 3px 6px; margin-right: 5px; }
+.gpu-trial .inspection [aria-pressed=true] { background: #204d80; color: white; }
+.gpu-trial select { width: 100%; padding: 4px; border: 1px solid #bad5cc; color: #124d45; }
+.gpu-trial .actions output { min-width: 36px; text-align: center; }
+.gpu-trial .actions input { padding: 0; margin: 3px; vertical-align: middle; }
+
+
+@media(max-width: 530px) {
+  .gpu-trial .tools span { display: none; }
+  .gpu-trial .actions { font-size: 11px; }
+  .gpu-trial .actions button, .gpu-trial .tools button { font-size: 11px; padding: 3px; }
+  .gpu-trial .inspection { max-height: 28px; }
+}
+
+.gpu-trial .actions[hidden] { display:none; }
+.gpu-trial .actions { padding: 5px 8px; max-height: 35%; overflow:auto; background:#eff3ed; }
+.gpu-trial .actions small { flex-basis:100%; font-size:12px; }
+.gpu-trial .tools select { width:auto; max-width:42%; font-size:13px; }
+.gpu-trial .tools { flex-wrap:nowrap; }
+.gpu-trial .actions label { white-space:nowrap; }
+
+.gpu-trial .layout-settings input { width: 5.2em; padding: 3px; margin: 4px; }
+.gpu-trial .layout-settings form { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
